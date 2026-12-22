@@ -4,6 +4,26 @@
 
 
 
+## Unreleased (branch `paragon-clash-v1`): Paragon Clash, round two: a seventh hero, Arcade mode and a deeper moveset
+
+Owner-approved, 22 Dec ("keep building … make it fun").
+
+- **Flailo:** a goofy original hero, an inflatable car-lot tube man who taught himself kung fu. His arms never stop
+  flailing. Special: Leaf-blower gust. Super: Grand Opening, a confetti tornado.
+- **Arcade mode:** beat every other hero in a row. The CPU gets tougher as you climb, the arenas alternate, and a lost
+  fight gives you a Continue option.
+- **New moves for every hero:**
+  - dash and backdash: double-tap; the backdash dodges for a moment;
+  - throws: Grab next to your opponent; throws beat blocking;
+  - a second special (down + special): Cape glide, Repulsor burst, Speed shift, Sonic clap, Shadow step, Mass slam
+    and Noodle spin;
+  - EX specials: Super with a third of a bar gives a stronger special.
+- **Look and feel:** swoosh arcs on attacks, neon rim light from the arena, round-start banter, and combo cheers
+  (NICE / BRUTAL / UNSTOPPABLE).
+- **CPU opponent:** now uses throws, EX, second specials and the full light combo.
+- **Balance:** measured over 42 CPU-vs-CPU matches (every pairing, both sides). Win rates went from a spread of 17–92%
+  to 25–75% after weakening the grapple and the gravity well and strengthening Flux and Flailo.
+
 ## Unreleased (branch `paragon-clash-v1`): Paragon Clash, an original fighting game, on the Games page
 
 Owner-approved, 22 Dec. An Injustice-style arena fighter with six original heroes: Nightwarden, Voltcase, Flux,

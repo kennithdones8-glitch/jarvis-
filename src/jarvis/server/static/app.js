@@ -1576,7 +1576,7 @@ function renderFight() {
   if (!el || el.querySelector(".fight-frame")) return;
   fill(el, h("div", { class: "fight" },
     h("iframe", { class: "fight-frame", src: "/games/paragon", title: "Paragon Clash", allow: "fullscreen" }),
-    h("p", { class: "d-why" }, "Six original heroes, combos, juggles, throwable stage props and a cinematic super each. Play the CPU or a friend on one keyboard; click the game first so it gets your keys. Player 1: A D W S to move, J light, K heavy, L special, I super, U throw a prop. Player 2: arrow keys with , . / ; and '. On a phone or iPad, use the on-screen buttons."),
+    h("p", { class: "d-why" }, "Seven original heroes with combos, dashes, throws, two specials and a cinematic super each. Arcade mode, the CPU or a friend on one keyboard; click the game first so it gets your keys. Player 1: A D W S to move, J light, K heavy, L special (down + L for the second), I super or EX, U grab. Player 2: arrow keys with , . / ; and '. On a phone or iPad, use the on-screen buttons."),
     h("p", { class: "d-why" }, "The game runs in this browser: no model, nothing sent anywhere.")));
 }
 function openGames() {
