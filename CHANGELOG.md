@@ -3,6 +3,22 @@
 
 
 
+
+## Unreleased (branch `paragon-clash-v1`): Paragon Clash, an original fighting game, on the Games page
+
+Owner-approved, 22 Dec. An Injustice-style arena fighter with six original heroes: Nightwarden, Voltcase, Flux,
+Aerion, Kitsune-9 and Graven. Each hero has combos, a special and a cinematic super. The game also has juggles,
+throwable stage props, two arenas, a CPU opponent at three levels, two players on one keyboard, and touch buttons.
+
+- **Where it is:** the Games page has a new **✦ Paragon Clash** tab. A standalone copy is in `games/paragon-clash/`.
+- **How it's served:** on its own page at `/games/paragon`, made of `paragon.html`, `paragon.css` and `paragon.js`,
+  under the dashboard's strict content policy: no inline code, no fonts or files from outside, and no network calls.
+- **Why a frame:** the Games page shows that page in a frame, so the game's keys only work while you play it, never
+  in the chat. Only the dashboard itself may frame it (`frame-ancestors 'self'`). Every other page stays unframeable,
+  and you must be signed in.
+- **Tests:** `tests/test_paragon.py` (3). `test_board`'s frame check now looks at the animation player's frame by
+  name.
+
 ## Unreleased (branch `tier7-propose-v1`): tier 7 is propose-only
 
 Owner-approved, 24 Nov. This follows the owner's rule: every change to how JARVIS behaves is approved first.

@@ -1461,7 +1461,7 @@ function gameBody() {
     body = $("#game-body");
   }
   const tabs = host.querySelector(".game-tabs");
-  fill(tabs, [["chess", "♞ Chess"], ["c4", "● Connect Four"], ["ck", "⛀ Checkers"], ["race", "◆ Race"]].map(([g, label]) =>
+  fill(tabs, [["chess", "♞ Chess"], ["c4", "● Connect Four"], ["ck", "⛀ Checkers"], ["race", "◆ Race"], ["fight", "✦ Paragon Clash"]].map(([g, label]) =>
     h("button", { class: `chip${GM.game === g ? " on" : ""}`, type: "button", role: "tab", "aria-selected": String(GM.game === g),
       onclick: () => { GM.game = g; GM.sel = -1; gamesSave(); openGames(); } }, label)));
   return body;
@@ -1570,12 +1570,22 @@ function renderRace() {
     h("p", { class: "d-why" }, "A racing career in five chapters across four districts, 28 cars to collect and tune, police pursuits, drag, touge, endurance, deliveries, team races, championships, tournaments, sponsors, Quick Race against JARVIS and Free Play, with replays and a photo mode. Arrow keys or WASD to drive, Space for nitro, E to shift in a drag race, P to pause; on a phone or iPad, use the pads."),
     h("p", { class: "d-why" }, "The game runs in this browser: no model, nothing sent anywhere. Your career is saved here; export it from the game's Settings to keep a copy."))));
 }
+// Paragon Clash (paragon.js): an arena fighter on its own page in a frame, so its keys only work while you play it.
+function renderFight() {
+  const el = gameBody();
+  if (!el || el.querySelector(".fight-frame")) return;
+  fill(el, h("div", { class: "fight" },
+    h("iframe", { class: "fight-frame", src: "/games/paragon", title: "Paragon Clash", allow: "fullscreen" }),
+    h("p", { class: "d-why" }, "Six original heroes, combos, juggles, throwable stage props and a cinematic super each. Play the CPU or a friend on one keyboard; click the game first so it gets your keys. Player 1: A D W S to move, J light, K heavy, L special, I super, U throw a prop. Player 2: arrow keys with , . / ; and '. On a phone or iPad, use the on-screen buttons."),
+    h("p", { class: "d-why" }, "The game runs in this browser: no model, nothing sent anywhere.")));
+}
 function openGames() {
   if (!GM.loaded) { gamesLoad(); GM.loaded = true; }
   if ((GM.game === "c4" || GM.game === "ck") && !window.JarvisGames) GM.game = "chess";
   if (GM.game === "race" && !window.JarvisRacer) GM.game = "chess";
   if (GM.game === "chess") { openChess(); return; }
   if (GM.game === "race") { renderRace(); return; }
+  if (GM.game === "fight") { renderFight(); return; }
   if (GM.game === "c4") renderC4(); else renderCK();
   gameThink();
 }

@@ -1577,7 +1577,8 @@ class Dashboard:
                         "/static/avatar3d-transform.js", "/static/chess.js", "/static/chess-worker.js",
                         "/static/games.js", "/static/games-worker.js", "/static/knowledge.js", "/static/lab.js", "/static/racer.js", "/static/racer.css",
                         "/static/racer-data.js", "/static/racer-career.js", "/static/racer-audio.js", "/static/racer-ui.js",
-                        "/static/racer-render.js", "/static/racer-modes.js"):
+                        "/static/racer-render.js", "/static/racer-modes.js",
+                        "/static/paragon.js", "/static/paragon.css"):
             ctype = "text/javascript" if url.path.endswith(".js") else "text/css"
             return self._send(h, 200, (STATIC / url.path.rsplit("/", 1)[1]).read_bytes(), f"{ctype}; charset=utf-8")
         if url.path == "/static/vendor/three.module.min.js":  # Three.js r160, served from this Mac (MIT)
@@ -1587,6 +1588,10 @@ class Dashboard:
                               {"Cache-Control": "max-age=86400"})
         if m := re.fullmatch(r"/static/((?:icon-(?:192|512)|apple-touch-icon)\.png)", url.path):
             return self._send(h, 200, (STATIC / m.group(1)).read_bytes(), "image/png", {"Cache-Control": "max-age=86400"})
+        if url.path == "/games/paragon":   # Paragon Clash: its own page, framed only by the dashboard (Games page)
+            csp = SECURITY_HEADERS["Content-Security-Policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+            return self._send(h, 200, (STATIC / "paragon.html").read_bytes(), "text/html; charset=utf-8",
+                              {"Content-Security-Policy": csp, "X-Frame-Options": "SAMEORIGIN"})
         if url.path == "/manifest.webmanifest":
             return self._send(h, 200, (STATIC / "manifest.webmanifest").read_bytes(), "application/manifest+json")
         if url.path == "/sw.js":

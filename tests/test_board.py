@@ -225,7 +225,7 @@ def test_the_switch_is_mac_only_with_touch_id(dash):
 def test_the_page_plays_in_a_sandboxed_frame_without_same_origin(dash):
     d, *_ = dash
     js = call(d, "/static/app.js")[2].decode()
-    frame = js.split('h("iframe"')[1].split(")")[0]
+    frame = js.split('h("iframe", { class: "board-play"')[1].split(")")[0]   # the animation player's frame
     assert 'sandbox: "allow-scripts"' in frame and "allow-same-origin" not in frame
     html = call(d, "/")[2].decode()
     assert 'id="board"' in html and ">Projects</span>" in html

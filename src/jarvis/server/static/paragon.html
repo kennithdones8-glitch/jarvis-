@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Paragon Clash</title>
+<link rel="stylesheet" href="/static/paragon.css">
+</head>
+<body>
+<header>
+  <h1>PARAGON CLASH</h1><span>six original heroes · one arena</span>
+  <div class="sp"></div>
+  <button class="hb" id="pausebtn" type="button" hidden>Pause</button>
+  <button class="hb" id="mute" type="button" aria-pressed="false">Sound on</button>
+  <button class="hb" id="help" type="button">Controls</button>
+</header>
+<div id="stage"><div id="wrap">
+  <canvas id="c" width="1280" height="720" aria-label="Fight arena"></canvas>
+
+  <div class="ov" id="title">
+    <h2>PARAGON CLASH</h2>
+    <p>Six new heroes. Fast combos, juggles, stage props you can throw and a cinematic super for every fighter.</p>
+    <div class="row"><button class="btn main" id="vcpu" type="button">VERSUS CPU</button><button class="btn" id="v2p" type="button">TWO PLAYERS</button></div>
+    <div class="row">
+      <div class="seg">CPU <button class="btn" data-diff="0" type="button">EASY</button><button class="btn sel" data-diff="1" type="button">NORMAL</button><button class="btn" data-diff="2" type="button">HARD</button></div>
+    </div>
+    <div class="row">
+      <div class="seg">ARENA <button class="btn sel" data-stage="0" type="button">NEON HARBOR</button><button class="btn" data-stage="1" type="button">ORBITAL FORGE</button></div>
+    </div>
+  </div>
+
+  <div class="ov" id="select" hidden>
+    <h2 class="h2s">CHOOSE YOUR FIGHTER</h2>
+    <div class="grid" id="grid"></div>
+    <div id="bio"></div>
+    <div class="row"><button class="btn" id="back" type="button">BACK</button><button class="btn main" id="go" type="button">FIGHT</button></div>
+  </div>
+
+  <div class="ov" id="keys" hidden>
+    <h2 class="h2s">CONTROLS</h2>
+    <div class="keys">
+      <div><b>Player 1</b></div><div><b>Player 2</b></div>
+      <div>Move / jump / crouch: <b>A D W S</b></div><div>Move / jump / crouch: <b>arrow keys</b></div>
+      <div>Light <b>J</b> · Heavy <b>K</b> · Special <b>L</b></div><div>Light <b>,</b> · Heavy <b>.</b> · Special <b>/</b></div>
+      <div>Super <b>I</b> · Throw prop <b>U</b></div><div>Super <b>;</b> · Throw prop <b>'</b></div>
+    </div>
+    <p>Hold away from your opponent to block (hold down too against low attacks). Light, light, light is a combo; cancel lights into heavy, and any hit into your special. Heavy while holding toward is a launcher, heavy while crouching is a sweep. Fill the bar, then press Super. Esc or P pauses.</p>
+    <div class="row"><button class="btn main" id="keysok" type="button">GOT IT</button></div>
+  </div>
+
+  <div class="ov" id="pause" hidden>
+    <h2>PAUSED</h2>
+    <div class="row"><button class="btn main" id="resume" type="button">RESUME</button><button class="btn" id="restart" type="button">RESTART</button><button class="btn" id="tosel" type="button">CHARACTER SELECT</button></div>
+  </div>
+
+  <div class="ov" id="end" hidden>
+    <h2 id="endt">WINNER</h2>
+    <p id="endp"></p>
+    <div class="row"><button class="btn main" id="again" type="button">REMATCH</button><button class="btn" id="tosel2" type="button">CHARACTER SELECT</button></div>
+  </div>
+</div>
+  <div id="touch" aria-hidden="true">
+    <div class="pad"><span></span><button data-k="up">▲</button><span></span><button data-k="left">◀</button><button data-k="down">▼</button><button data-k="right">▶</button></div>
+    <div class="act"><button data-k="interact">GRAB</button><button data-k="special">SP</button><button data-k="super">★</button><button data-k="light">L</button><button data-k="heavy">H</button><button data-k="up2">JUMP</button></div>
+  </div>
+</div>
+<script src="/static/paragon.js" defer></script>
+</body>
+</html>
