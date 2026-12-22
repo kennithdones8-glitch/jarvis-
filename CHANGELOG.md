@@ -3,6 +3,19 @@
 
 
 
+
+## Unreleased (branch `intervals-v1`): the coding self-test checks both sides of every edge, and "don't change the input"
+
+Owner-approved, 22 Dec. hard-coding-intervals failed 0–1 of 5 on the owner's Mac. The 7B read "touch" as "the next
+integer", so it merged [6, 8] and [9, 9], and it sorted the caller's list in place although the request said not to.
+
+- **Test cases:** the self-test's case writer must now cover every rule with an edge ("overlap or touch", "at least",
+  "up to") with one case exactly at the edge and one just past it. Up to 8 cases, was 6.
+- **Input check:** when the request says not to change the input ("don't change the input list", "without modifying
+  the original"), every case also checks, inside the sandbox, that the arguments are unchanged after the call.
+- The self-test is still off unless `[coding] self_test = true`. Measuring it needs `bench run --coding-self-test`.
+- Tests: 4 new in `tests/test_codecheck.py`, including the real buggy answer being caught and its fix kept.
+
 ## Unreleased (branch `tier7-propose-v1`): tier 7 is propose-only
 
 Owner-approved, 24 Nov. This follows the owner's rule: every change to how JARVIS behaves is approved first.

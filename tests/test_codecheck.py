@@ -180,3 +180,48 @@ def test_the_fix_is_always_local(coding_env, monkeypatch):
     monkeypatch.setattr(d.kernel.models, "complete", spy)
     chat(d, DURATION)
     assert ("dashboard chat (coding self-test fix)", True) in seen
+
+
+# ---- edges and "don't change the input" (real case: hard-coding-intervals, 0–1 of 5 on the owner's Mac) -------------
+MERGE = ("Write a Python function `merge(ranges)` that takes a list of [start, end] pairs of integers, in any order, and "
+         "returns a new list of merged pairs sorted by start. Pairs that overlap or touch (one ends where the next "
+         "starts) become one pair. Don't change the input list. Reply with the function in one Python code block.")
+# What the 7B wrote: touching read as "next integer" ([6, 8] + [9, 9] merged), and it sorts the caller's list in place.
+MERGE_BUGGY = ("```python\ndef merge(ranges):\n    if not ranges:\n        return []\n    ranges.sort(key=lambda x: x[0])\n"
+               "    out = [list(ranges[0])]\n    for s, e in ranges[1:]:\n        if s <= out[-1][1] + 1:\n"
+               "            out[-1][1] = max(out[-1][1], e)\n        else:\n            out.append([s, e])\n    return out\n```")
+MERGE_FIXED = ("```python\ndef merge(ranges):\n    out = []\n    for s, e in sorted(ranges):\n        if out and s <= out[-1][1]:\n"
+               "            out[-1][1] = max(out[-1][1], e)\n        else:\n            out.append([s, e])\n    return out\n```")
+MERGE_CASES = {"cases": [{"call": "merge([[1, 4], [4, 5]])", "expected": "[[1, 5]]"},       # at the edge
+                         {"call": "merge([[1, 4], [5, 6]])", "expected": "[[1, 4], [5, 6]]"},  # just past it
+                         {"call": "merge([[5, 7], [1, 2]])", "expected": "[[1, 2], [5, 7]]"}]}
+
+
+def test_the_test_writer_is_told_to_test_both_sides_of_every_edge():
+    from jarvis.codecheck import MAX_CASES, TEST_PROMPT
+    text = TEST_PROMPT.format(name="merge", max=MAX_CASES)
+    assert "exactly at the edge and one just past it" in text and MAX_CASES == 8
+
+
+def test_dont_change_the_input_is_spotted_in_the_request():
+    from jarvis.codecheck import keeps_input
+    assert keeps_input(MERGE) and keeps_input("Return a sorted copy without modifying the original list")
+    assert not keeps_input(DURATION) and not keeps_input("Write a function that sorts the list in place")
+
+
+def test_changing_the_input_fails_a_case_only_when_the_request_forbids_it(unsandboxed):
+    code = code_of(MERGE_BUGGY, MERGE)[0]
+    cases = [{"call": "merge([[5, 7], [1, 2]])", "expected": "[[1, 2], [5, 7]]"}]
+    strict = run_cases(code, cases, keep_input=True)
+    assert strict.passed == 0 and "changed its input" in strict.failures[0]
+    assert run_cases(code, cases).passed == 1                          # nothing said about the input: not a failure
+
+
+def test_the_intervals_bug_is_caught_and_the_fix_kept(coding_env):
+    make, state, _ = coding_env
+    d = make()
+    state["cases"], state["answers"] = MERGE_CASES, [MERGE_BUGGY, MERGE_FIXED]
+    r = chat(d, MERGE)
+    assert r["text"] == MERGE_FIXED and r["code_test"]["fixed"] is True and r["code_test"]["passed"] == 3
+    ev = [e["payload"] for e in d.kernel.audit.entries() if e["event"] == "chat.code_test"][-1]
+    assert ev["first_passed"] == 1                                     # the edge case and the input check failed first

@@ -43,7 +43,8 @@ from ..core.tasks import InvalidTransition, TaskState
 from ..core.tools import ApprovalRequired
 from ..core.util import now_iso
 from ..compute import NOTE as COMPUTE_NOTE, PROGRAM_PROMPT, Computed, program_of, result_message_text, run_program, wants_compute
-from ..codecheck import MAX_CASES, TEST_PROMPT, SandboxUnavailable, code_of, parse_cases, run_cases, wants_code
+from ..codecheck import (MAX_CASES, TEST_PROMPT, SandboxUnavailable, code_of, keeps_input, parse_cases, run_cases,
+                         wants_code)
 from ..orchestrator.answer_checks import chat_problems, facts_left_out, first_event_left_out
 from ..orchestrator.lookup import FACTS_HEAD, lenient_json
 from ..orchestrator.grounding import applies, unsupported_times
@@ -1209,6 +1210,7 @@ class Dashboard:
         Returns the answer to show and a summary (counts only); never raises."""
         code, name = code_of(r.text, message)
         prompt = TEST_PROMPT.format(name=name, max=MAX_CASES)
+        keep = keeps_input(message)
         try:
             t = self.kernel.models.complete(
                 Need("json", prefer="auto", local_only=True),
@@ -1223,7 +1225,7 @@ class Dashboard:
             self.kernel.audit.record("chat.code_test", ran=False, reason="no usable cases")
             return r, {"ran": False, "reason": "no usable test cases"}
         try:
-            first = run_cases(code, cases)
+            first = run_cases(code, cases, keep_input=keep)
         except SandboxUnavailable as exc:
             self.kernel.audit.record("chat.code_test", ran=False, reason="no sandbox")
             return r, {"ran": False, "reason": str(exc)}
@@ -1240,7 +1242,7 @@ class Dashboard:
                                              question=message)
             again = code_of(r2.text, message)
             if again:
-                second = run_cases(again[0], cases)
+                second = run_cases(again[0], cases, keep_input=keep)
                 if second.error is None and (first.error is not None or second.passed >= first.passed):
                     best, best_run, fixed = r2, second, True
         self.kernel.audit.record("chat.code_test", ran=True, cases=best_run.cases, passed=best_run.passed,

@@ -25,13 +25,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-MAX_CASES = 6
+MAX_CASES = 8
 TIMEOUT_S = 10
 CODE = re.compile(r"```(?:python|py)?[ \t]*\n(.*?)```", re.S)
 DEF = re.compile(r"^def\s+([A-Za-z_]\w*)\s*\(", re.M)
 WANTS_CODE = re.compile(r"\b(write|fix|implement|correct|debug|make|create)\b.{0,80}\b(function|code|python|def|script|"
                         r"method)\b|\bdef\s+\w+\(|```", re.I | re.S)
 ALLOW_UNSANDBOXED = False  # tests on Linux only; never set in normal use
+# "Don't change the input list", "without modifying the original": then every case also checks the arguments are
+# unchanged after the call (a sort in place passes the expected result but breaks the request).
+KEEP_INPUT = re.compile(r"\b(?:don'?t|do not|never|must not|without|shouldn'?t|should not)\s+(?:change|chang|modify|"
+                        r"modif|mutate|mutat|alter|touch|sort)\w*\s+(?:the\s+|its\s+|any\s+)?(?:input|original|"
+                        r"argument|list|array|dict|given)", re.I)
 
 TEST_PROMPT = """\
 You write test cases for a Python function, from the owner's request alone (you have not seen any solution). \
@@ -39,7 +44,10 @@ Reply with JSON only.
 
 The function is named `{name}`. Write 3 to {max} cases covering the normal behaviour and every edge case the \
 request mentions (e.g. empty input). Use only behaviour the request states; don't guess anything else.
-Each case is a Python expression calling the function, and the expected result as a Python literal.
+For every rule with an edge (e.g. "overlap or touch", "at least", "up to", "before"), write one case exactly at the \
+edge and one just past it, so both sides of the rule are tested.
+Each case is a Python expression calling the function, and the expected result as a Python literal. (If the request \
+says the input must not be changed, JARVIS checks that itself: don't write a case for it.)
 
 JSON format: {{"cases": [{{"call": "{name}(...)", "expected": "..."}}]}}"""
 
@@ -56,6 +64,18 @@ try:
 except BaseException as _e:
     print(json.dumps({"load_error": f"{type(_e).__name__}: {_e}"[:300]}))
     sys.exit(0)
+import ast as _ast, copy as _copy
+def _call(_src):
+    """Run the call; with _KEEP_INPUT, also return whether it changed any of its arguments."""
+    _tree = _ast.parse(_src, mode="eval").body
+    if not (_KEEP_INPUT and isinstance(_tree, _ast.Call)):
+        return eval(_src, globals()), False
+    _f = eval(compile(_ast.Expression(_tree.func), "<call>", "eval"), globals())
+    _args = [eval(compile(_ast.Expression(a), "<arg>", "eval"), {}) for a in _tree.args]
+    _kw = {k.arg: eval(compile(_ast.Expression(k.value), "<arg>", "eval"), {}) for k in _tree.keywords if k.arg}
+    _before = _copy.deepcopy((_args, _kw))
+    _res = _f(*_args, **_kw)
+    return _res, (_args, _kw) != _before
 for _c in _CASES:
     try:
         _want = eval(_c["expected"], {})
@@ -63,9 +83,11 @@ for _c in _CASES:
         _out.append({"call": _c["call"], "bad_case": f"{type(_e).__name__}: {_e}"[:120]})
         continue
     try:
-        _got = eval(_c["call"], globals())
-        _ok = _got == _want
-        _out.append({"call": _c["call"], "ok": bool(_ok), "want": repr(_want)[:120], "got": repr(_got)[:120]})
+        _got, _changed = _call(_c["call"])
+        _ok = _got == _want and not _changed
+        _out.append({"call": _c["call"], "ok": bool(_ok), "want": repr(_want)[:120],
+                     "got": (repr(_got)[:120] + (" (and it changed its input, which the request says not to)"
+                                                 if _changed else ""))})
     except BaseException as _e:
         _out.append({"call": _c["call"], "ok": False, "want": repr(_want)[:120], "got": f"{type(_e).__name__}: {_e}"[:160]})
 print(json.dumps({"results": _out}))
@@ -136,8 +158,12 @@ def _argv(tmp: str) -> list[str]:
     raise SandboxUnavailable("code is only run inside the macOS sandbox")
 
 
-def run_cases(code: str, cases: list[dict[str, str]]) -> TestRun:
-    script = f"_CODE = {code!r}\n_CASES = {json.dumps(cases)}\n{HARNESS}"
+def keeps_input(question: str) -> bool:
+    return bool(KEEP_INPUT.search(question or ""))
+
+
+def run_cases(code: str, cases: list[dict[str, str]], *, keep_input: bool = False) -> TestRun:
+    script = f"_CODE = {code!r}\n_CASES = {json.dumps(cases)}\n_KEEP_INPUT = {bool(keep_input)}\n{HARNESS}"
     with tempfile.TemporaryDirectory() as tmp:
         argv = _argv(tmp) + ["-c", script]
         try:
