@@ -1,0 +1,507 @@
+# Paragon Clash: bake CC0 mocap (Quaternius UAL1/UAL2) + hand-keyed moves into the game's compact pose format.
+# Space: character-local, +x forward, +y up, +z the character's right (the near-camera side in game), units = leg length.
+# Per frame, 42 channels: hip(3) qP(4) qC(4) qH(4) chestDir(3) armDirs R.E R.H L.E L.H (12) ankles R L (6) kneePoles R L (6)
+# Run: python3 -I build_clips.py <outdir>
+import sys, os, json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+from rep import mocap, consts, src
+from gltfanim import qmul
+
+FPS = 30
+C = consts()
+TH, SH = C['th'], C['sh']
+HP_OFF = np.array(C['hip_to_hp'])  # hips joint -> right hip joint (rest)
+
+
+def nrm(v):
+    v = np.asarray(v, float); return v / np.linalg.norm(v)
+
+
+def qaxis(ax, deg):
+    a = np.radians(deg) / 2; ax = nrm(ax); return np.array([*(ax * np.sin(a)), np.cos(a)])
+
+
+def qrot(q, v):
+    x, y, z, w = q; u = np.array([x, y, z]); v = np.asarray(v, float)
+    return v + 2 * np.cross(u, np.cross(u, v) + w * v)
+
+
+def slerp(a, b, t):
+    a = np.asarray(a, float); b = np.asarray(b, float)
+    if np.dot(a, b) < 0: b = -b
+    d = np.clip(np.dot(a, b), -1, 1)
+    if d > 0.9995: r = a + (b - a) * t; return r / np.linalg.norm(r)
+    th = np.arccos(d); return (np.sin((1 - t) * th) * a + np.sin(t * th) * b) / np.sin(th)
+
+
+def vslerp(a, b, t):
+    a = nrm(a); b = nrm(b); d = np.clip(np.dot(a, b), -1, 1)
+    if d > 0.9995: return nrm(a + (b - a) * t)
+    if d < -0.999: b = nrm(b + np.array([0, 0.05, 0]))
+    th = np.arccos(np.clip(np.dot(a, b), -1, 1)); return nrm((np.sin((1 - t) * th) * a + np.sin(t * th) * b) / np.sin(th))
+
+
+def Q(yaw=0, pitch=0, roll=0):
+    # yaw about +y (+ turns the lead/far side back), pitch: + leans BACK (about +z), roll about +x
+    return qmul(qmul(qaxis([0, 1, 0], yaw), qaxis([0, 0, 1], pitch)), qaxis([1, 0, 0], roll))
+
+
+class Pose:
+    """hip, qP, qC, qH, arm dirs a[side][seg], ankles an[side], knee poles kp[side]; side 'R' (near/rear) or 'L' (far/lead)"""
+    def __init__(s): pass
+
+    def copy(s):
+        p = Pose(); p.hip = s.hip.copy(); p.qP = s.qP.copy(); p.qC = s.qC.copy(); p.qH = s.qH.copy(); p.cD = s.cD.copy()
+        p.a = {k: v.copy() for k, v in s.a.items()}; p.an = {k: v.copy() for k, v in s.an.items()}; p.kp = {k: v.copy() for k, v in s.kp.items()}
+        return p
+
+    def hp(s, sd):
+        o = HP_OFF.copy()
+        if sd == 'L': o[2] = -o[2]
+        return s.hip + qrot(s.qP, o)
+
+    # editing helpers --------------------------------------------------------
+    def turn_upper(s, q):  # rotate chest, arms and head together (world-space delta)
+        s.qC = qmul(q, s.qC); s.qH = qmul(q, s.qH); s.cD = qrot(q, s.cD)
+        for k in s.a: s.a[k] = qrot(q, s.a[k])
+        return s
+
+    def turn_pelvis(s, q):
+        s.qP = qmul(q, s.qP); return s
+
+    def move(s, dx=0, dy=0, dz=0):
+        s.hip = s.hip + np.array([dx, dy, dz]); return s
+
+    def arm(s, sd, E=None, H=None):
+        if E is not None: s.a[sd + 'E'] = nrm(E)
+        if H is not None: s.a[sd + 'H'] = nrm(H)
+        return s
+
+    def foot(s, sd, pos=None, d=None, pole=None):
+        if pos is not None: s.an[sd] = np.asarray(pos, float)
+        if d is not None: s.an[sd] = s.an[sd] + np.asarray(d, float)
+        if pole is not None: s.kp[sd] = nrm(pole)
+        return s
+
+    def head(s, pitch=0, yaw=0):
+        s.qH = qmul(Q(yaw=yaw, pitch=pitch), s.qH); return s
+
+    def shoulder(s, sd):
+        # approximate: chest joint from pelvis, shoulder from chest (rest offsets)
+        r = src('ual1').rest; L = src('ual1').leg
+        ch = s.hip + s.cD * np.linalg.norm(r['chest'] - r['hips']) / L
+        return ch + qrot(s.qC, (r['sh' + sd] - r['chest']) / L)
+
+    def reach(s, sd, wrist, pole):
+        # arm IK: wrist position (char space) with elbow toward pole
+        sh = s.shoulder(sd); ua, fa = C['ua'], C['fa']
+        Dv = np.asarray(wrist, float) - sh; d = np.clip(np.linalg.norm(Dv), abs(ua - fa) + 1e-3, ua + fa - 1e-3); Dn = Dv / np.linalg.norm(Dv)
+        al = (ua * ua - fa * fa + d * d) / (2 * d); h = np.sqrt(max(0, ua * ua - al * al))
+        b = np.asarray(pole, float) - np.dot(pole, Dn) * Dn; b = nrm(b)
+        el = sh + Dn * al + b * h; wr = sh + Dn * d
+        s.a[sd + 'E'] = nrm(el - sh); s.a[sd + 'H'] = nrm(wr - el); return s
+
+
+def from_rep(r, f):
+    p = Pose(); p.hip = r['hip'][f].copy(); p.qP = r['qP'][f].copy(); p.qC = r['qC'][f].copy(); p.qH = r['qH'][f].copy(); p.cD = r['cD'][f].copy()
+    J = r['_j']
+    p.a = {sd + sg: r[sd + sg][f].copy() for sd in 'RL' for sg in 'EH'}
+    p.an = {sd: J['an' + sd][f].copy() for sd in 'RL'}
+    p.kp = {sd: r[sd + 'K'][f].copy() for sd in 'RL'}
+    return p
+
+
+def lerp_pose(a, b, t):
+    p = Pose(); p.hip = a.hip + (b.hip - a.hip) * t
+    p.qP = slerp(a.qP, b.qP, t); p.qC = slerp(a.qC, b.qC, t); p.qH = slerp(a.qH, b.qH, t); p.cD = vslerp(a.cD, b.cD, t)
+    p.a = {k: vslerp(a.a[k], b.a[k], t) for k in a.a}
+    p.an = {k: a.an[k] + (b.an[k] - a.an[k]) * t for k in a.an}
+    p.kp = {k: vslerp(a.kp[k], b.kp[k], t) for k in a.kp}
+    return p
+
+
+EASE = {'lin': lambda u: u, 'in': lambda u: u * u, 'out': lambda u: 1 - (1 - u) ** 2,
+        'smooth': lambda u: u * u * (3 - 2 * u), 'snap': lambda u: 1 - (1 - u) ** 3, 'slow': lambda u: u ** 2.4}
+
+
+def keyed(keys):
+    """keys: list of (frame, Pose, ease-into-this-key). Returns list of Poses per frame (inclusive)."""
+    out = []
+    for i in range(len(keys) - 1):
+        f0, p0, _ = keys[i]; f1, p1, e = keys[i + 1]
+        for f in range(f0, f1):
+            u = (f - f0) / (f1 - f0); out.append(lerp_pose(p0, p1, EASE[e](u)))
+    out.append(keys[-1][1].copy())
+    return out
+
+
+def mocap_poses(lib, clip, a=0, b=None, step=1.0):
+    r = mocap(lib, clip); n = r['n']; b = n - 1 if b is None else b
+    out = []; t = float(a)
+    while t <= b + 1e-6:
+        f0 = int(np.floor(t)); f1 = min(n - 1, f0 + 1); u = t - f0
+        out.append(lerp_pose(from_rep(r, f0), from_rep(r, f1), u)); t += step
+    return out
+
+
+def layer(upper, lower, follow_chest=True):
+    """upper body (chest, head, arms) of `upper` on the hips/legs of `lower`. If follow_chest, the upper body
+    keeps its pose relative to the lower clip's chest."""
+    out = []
+    n = max(len(upper), len(lower))
+    for i in range(n):
+        u = upper[min(i, len(upper) - 1)]; l = lower[min(i, len(lower) - 1)]
+        p = l.copy()
+        if follow_chest:
+            # rotation that carries the upper clip's chest onto the lower clip's chest, applied to arms/head
+            p.qC = u.qC.copy(); p.qH = u.qH.copy(); p.cD = u.cD.copy(); p.a = {k: v.copy() for k, v in u.a.items()}
+        else:
+            p.qC = u.qC.copy(); p.qH = u.qH.copy(); p.a = {k: v.copy() for k, v in u.a.items()}
+        out.append(p)
+    return out
+
+
+def ik_leg(hp, an, pole):
+    Dv = an - hp; d0 = np.linalg.norm(Dv); d = np.clip(d0, abs(TH - SH) + 1e-3, TH + SH - 1e-3); Dn = Dv / d0
+    al = (TH * TH - SH * SH + d * d) / (2 * d); h = np.sqrt(max(0, TH * TH - al * al))
+    b = pole - np.dot(pole, Dn) * Dn
+    if np.linalg.norm(b) < 1e-4: b = np.array([1.0, 0, 0]) - Dn[0] * Dn
+    b = nrm(b); kn = hp + Dn * al + b * h; a2 = hp + Dn * d
+    return nrm(kn - hp), nrm(a2 - kn), a2
+
+
+def finalize(p):
+    """channels for one pose (also re-derives knee poles from IK so blending stays stable)"""
+    ch = list(p.hip) + list(p.qP) + list(p.qC) + list(p.qH) + list(nrm(p.cD))
+    for k in ['RE', 'RH', 'LE', 'LH']: ch += list(nrm(p.a[k]))
+    an_out, kp_out = [], []
+    for sd in 'RL':
+        dK, dF, a2 = ik_leg(p.hp(sd), p.an[sd], p.kp[sd])
+        an_out += list(p.an[sd]); kp_out += list(dK)
+    return ch + an_out + kp_out
+
+
+# ---------------------------------------------------------------- base poses
+GUARD = from_rep(mocap('ual1', 'Punch_Jab'), 0)
+HX0 = float(GUARD.hip[0])
+G = lambda: GUARD.copy()
+
+
+def rehip(p, h):
+    d = np.asarray(h, float) - p.hip; p.hip = p.hip + d
+    for sd in 'RL': p.an[sd] = p.an[sd] + d
+    return p
+
+
+def planted(p, ref=None):
+    ref = ref or GUARD
+    for sd in 'RL': p.an[sd] = ref.an[sd].copy()
+    return p
+
+
+def loopify(poses, blend=6):
+    # cross-fade the tail into the head so the loop is seamless
+    n = len(poses); out = [q.copy() for q in poses]
+    for i in range(blend):
+        t = (i + 1) / (blend + 1)
+        out[n - blend + i] = lerp_pose(poses[n - blend + i], poses[i] if False else poses[0], t)
+    return out
+
+
+CLIPS = {}  # name -> dict(frames=[Pose], loop, meta)
+
+
+def add(name, frames, loop=False, src_='', **meta):
+    CLIPS[name] = dict(frames=frames, loop=loop, src=src_, meta=meta)
+
+
+# ---- fight idle: guard with a boxer's bounce (hand-keyed on the mocap guard), 32 frames = two bounces
+def fight_idle():
+    out = []
+    n = 32
+    for i in range(n):
+        ph = 2 * np.pi * i / n
+        b = np.cos(2 * ph)                      # two bounces per loop
+        p = G()
+        p.move(dx=0.008 * np.sin(ph), dy=-0.022 * (1 - b) / 2 - 0.004, dz=0.006 * np.sin(ph))
+        p.turn_pelvis(Q(yaw=2.5 * np.sin(ph)))
+        p.turn_upper(Q(yaw=3.5 * np.sin(ph + 0.4), pitch=-1.8 * (1 - b) / 2))
+        # hands bob a beat behind the body
+        lag = np.cos(2 * ph - 0.7)
+        for sd, amp in (('R', 1.0), ('L', 0.8)):
+            p.a[sd + 'H'] = qrot(Q(pitch=-4 * amp * lag), p.a[sd + 'H'])
+            p.a[sd + 'E'] = qrot(Q(roll=(2 if sd == 'R' else -2) * lag), p.a[sd + 'E'])
+        p.head(pitch=1.2 * (1 - b) / 2)
+        planted(p); out.append(p)
+    return out
+
+
+add('idle', fight_idle(), loop=True, src_='hand-keyed on UAL1 Punch_Jab guard')
+
+# ---- relaxed idle (intro start) and fight-stance entry
+add('relax', mocap_poses('ual1', 'Idle_Loop'), loop=True, src_='UAL1 Idle_Loop')
+add('enter', mocap_poses('ual1', 'Punch_Enter'), src_='UAL1 Punch_Enter')
+
+# ---- fight walk: Walk_Loop legs/hips with a lowered, shorter stride and the guard upper body
+def fight_walk():
+    W = mocap_poses('ual1', 'Walk_Loop')[:-1]
+    r = mocap('ual1', 'Walk_Loop'); J = r['_j']
+    hipm = np.mean([w.hip for w in W], axis=0)
+    out = []
+    for w in W:
+        p = w.copy()
+        # lower the hips to the guard height, halve the stride and keep the stance width
+        p.hip = np.array([HX0 + (w.hip[0] - hipm[0]) * 0.5, GUARD.hip[1] + (w.hip[1] - hipm[1]) * 0.8, GUARD.hip[2] + (w.hip[2] - hipm[2]) * 0.5])
+        for sd in 'RL':
+            a = w.an[sd] - np.array([hipm[0], 0, 0])
+            g = GUARD.an[sd]
+            p.an[sd] = np.array([HX0 + a[0] * 0.55 + (g[0] - HX0) * 0.35, a[1] * 0.75 + g[1] * 0.25, g[2] * 0.8 + a[2] * 0.2])
+            p.kp[sd] = nrm(w.kp[sd] + np.array([0.3, 0, 0]))
+        p.qP = slerp(GUARD.qP, w.qP, 0.6)
+        u = G(); bob = Q(yaw=np.degrees(2 * np.arctan2(w.qC[1], w.qC[3])) * 0.25)
+        u.turn_upper(bob)
+        p.qC, p.qH, p.a, p.cD = u.qC, u.qH, u.a, u.cD
+        out.append(p)
+    return out
+
+
+add('walk', fight_walk(), loop=True, src_='UAL1 Walk_Loop (legs) + guard')
+
+# ---- crouch (hand-keyed from guard), block, crouch block
+def crouch_pose():
+    p = G(); p.move(dx=-0.02, dy=-0.34)
+    p.turn_pelvis(Q(pitch=-12)); p.turn_upper(Q(pitch=-16, yaw=4)); p.head(pitch=10)
+    p.foot('L', d=[0.06, 0, -0.04], pole=[1, 0.2, -0.2]); p.foot('R', d=[-0.06, 0, 0.05], pole=[1, 0.1, 0.4])
+    return p
+
+
+def block_arms(p):
+    # forearms up in front of the face, elbows tucked
+    p.reach('L', p.hip + np.array([0.34, 0.70, -0.08]), [0.3, -1, -0.4])
+    p.reach('R', p.hip + np.array([0.30, 0.64, 0.10]), [0.3, -1, 0.4])
+    return p
+
+
+CR = crouch_pose()
+crl = []
+for i in range(40):
+    ph = 2 * np.pi * i / 40; p = CR.copy(); p.move(dy=-0.012 * (1 - np.cos(ph)) / 2); p.turn_upper(Q(pitch=-1.5 * (1 - np.cos(ph)) / 2)); crl.append(p)
+add('crouch', crl, loop=True, src_='hand-keyed')
+BL = G(); BL.move(dx=-0.02, dy=-0.03); BL.turn_upper(Q(pitch=-8, yaw=-6)); BL.head(pitch=8); block_arms(BL); planted(BL)
+add('block', [BL, BL.copy()], src_='hand-keyed')
+CB = CR.copy(); CB.turn_upper(Q(pitch=-6)); block_arms(CB)
+add('cblock', [CB, CB.copy()], src_='hand-keyed')
+
+# ---- punches (mocap): contact = frame of furthest reach
+def contact(lib, clip, side):
+    r = mocap(lib, clip); J = r['_j']; reach = J['wr' + side][:, 0] - J['hips'][:, 0]
+    return int(np.argmax(reach)), r['n']
+
+
+cj, nj = contact('ual1', 'Punch_Jab', 'L')
+add('jab', mocap_poses('ual1', 'Punch_Jab'), src_='UAL1 Punch_Jab', c=cj, h=cj + 2, e=nj - 1, limb='hL')
+cc, nc = contact('ual1', 'Punch_Cross', 'R')
+add('cross', mocap_poses('ual1', 'Punch_Cross'), src_='UAL1 Punch_Cross', c=cc, h=cc + 3, e=nc - 1, limb='hR')
+
+# ---- crouching jab: Punch_Jab upper body on the crouch
+up = mocap_poses('ual1', 'Punch_Jab'); low = []
+for i, u in enumerate(up):
+    p = CR.copy(); d = qmul(Q(pitch=-10), qmul(u.qC, np.array([*-GUARD.qC[:3], GUARD.qC[3]])))
+    p.qC = qmul(d, GUARD.qC); p.qH = qmul(d, GUARD.qH); p.qH = qmul(Q(pitch=10), p.qH); p.cD = qrot(Q(pitch=-6), CR.cD)
+    p.a = {k: qrot(qmul(Q(pitch=-10), np.array([0, 0, 0, 1.0])), v) for k, v in u.a.items()}
+    low.append(p)
+add('low', low, src_='UAL1 Punch_Jab on hand-keyed crouch', c=cj, h=cj + 2, e=nj - 1, limb='hL')
+
+# ---- lead hook (hand-keyed; the mocap Melee_Hook is a rear-hand lunge)
+def hook():
+    k0 = G()
+    k1 = G().move(dx=0.02, dy=-0.04, dz=-0.02).turn_pelvis(Q(yaw=12)).turn_upper(Q(yaw=22, pitch=-6))
+    k1.reach('L', k1.hip + np.array([0.18, 0.72, -0.30]), [0, -0.3, -1]); planted(k1)
+    k2 = G().move(dx=0.06, dy=-0.06, dz=-0.03).turn_pelvis(Q(yaw=-30)).turn_upper(Q(yaw=-45, pitch=-8))
+    k2.arm('L', E=[0.62, 0.02, -0.78], H=[0.30, 0.04, 0.95]); k2.reach('R', k2.hip + np.array([0.22, 0.66, 0.16]), [0.2, -1, 0.5]); k2.head(pitch=6); planted(k2)
+    k2.foot('R', d=[0.0, 0.03, 0]);
+    k3 = G().move(dx=0.07, dy=-0.07, dz=-0.03).turn_pelvis(Q(yaw=-38)).turn_upper(Q(yaw=-58, pitch=-9))
+    k3.arm('L', E=[0.80, 0.0, -0.60], H=[0.10, 0.02, 0.99]); k3.a['RE'], k3.a['RH'] = k2.a['RE'], k2.a['RH']; planted(k3); k3.foot('R', d=[0.0, 0.03, 0])
+    k4 = G().move(dx=0.03, dy=-0.04).turn_pelvis(Q(yaw=-15)).turn_upper(Q(yaw=-20, pitch=-4)); planted(k4)
+    return keyed([(0, k0, 'lin'), (4, k1, 'smooth'), (7, k2, 'snap'), (9, k3, 'out'), (14, k4, 'smooth'), (20, G(), 'smooth')])
+
+
+add('hook', hook(), src_='hand-keyed', c=7, h=9, e=20, limb='hL')
+
+# ---- lead kick: load, chamber, snap, hold, re-chamber, set down (hand-keyed)
+def kick():
+    k0 = G()
+    hpL = GUARD.hp('L')
+    k1 = G().move(dx=-0.05, dy=-0.04, dz=0.04).turn_upper(Q(pitch=-4)); planted(k1); k1.foot('L', d=[-0.03, 0.06, 0.02], pole=[1, 0.4, -0.2])
+    k2 = G().move(dx=-0.07, dy=-0.02, dz=0.05).turn_pelvis(Q(yaw=-22, pitch=8)).turn_upper(Q(yaw=-10, pitch=6)); planted(k2)
+    k2.foot('L', pos=[hpL[0] + 0.30, hpL[1] - 0.30, -0.12], pole=[1, 1.2, -0.2])
+    k2.arm('R', E=[-0.2, -0.85, 0.45], H=[0.35, 0.6, 0.2]); k2.head(pitch=-4)
+    k3 = G().move(dx=-0.10, dy=-0.01, dz=0.05).turn_pelvis(Q(yaw=-45, pitch=16)).turn_upper(Q(yaw=-22, pitch=20)); planted(k3)
+    k3.foot('L', pos=[hpL[0] + 0.98, hpL[1] + 0.02, -0.04], pole=[0, 1, 0.3])
+    k3.arm('R', E=[-0.55, -0.75, 0.35], H=[-0.2, -0.9, 0.35]); k3.arm('L', E=[0.55, -0.55, -0.62], H=[0.45, 0.85, 0.25]); k3.head(pitch=-14)
+    k4 = k3.copy(); k4.foot('L', d=[0.03, 0.01, 0]); k4.turn_upper(Q(pitch=2))
+    k5 = k2.copy(); k5.foot('L', d=[0.04, 0.02, 0])
+    k6 = G().move(dx=0.0, dy=-0.05); planted(k6); k6.foot('L', d=[0.03, 0, 0])
+    return keyed([(0, k0, 'lin'), (3, k1, 'smooth'), (6, k2, 'smooth'), (8, k3, 'snap'), (10, k4, 'lin'), (14, k5, 'smooth'), (18, k6, 'smooth'), (22, G(), 'smooth')])
+
+
+add('kick', kick(), src_='hand-keyed', c=8, h=10, e=22, limb='fL')
+
+# ---- sweep: drop, lead leg arcs along the floor from the side to the front and past (hand-keyed)
+def sweep():
+    k0 = G()
+    def low(yaw_p, yaw_c, dx=-0.06):
+        p = G().move(dx=dx, dy=-0.46, dz=0.06).turn_pelvis(Q(yaw=yaw_p, pitch=-18)).turn_upper(Q(yaw=yaw_c, pitch=-38)); p.head(pitch=26)
+        p.foot('R', d=[-0.06, 0, 0.06], pole=[1, 0.1, 0.5])
+        p.reach('R', p.hip + np.array([0.42, -0.38, 0.22]), [-0.3, 0.3, 1])  # rear hand to the floor
+        p.arm('L', E=[-0.1, -0.5, -0.86], H=[0.2, -0.3, -0.93])               # lead arm out for balance
+        return p
+    k1 = low(18, 14); k1.foot('L', pos=[HX0 - 0.10, 0.13, -0.78], pole=[0, 1, 0])
+    k2 = low(0, -5); k2.foot('L', pos=[HX0 + 0.45, 0.13, -0.80], pole=[0, 1, 0])
+    k3 = low(-42, -25, dx=-0.08); k3.foot('L', pos=[HX0 + 0.92, 0.13, -0.22], pole=[0, 1, 0])
+    k4 = low(-62, -38, dx=-0.08); k4.foot('L', pos=[HX0 + 0.86, 0.13, 0.20], pole=[0, 1, 0])
+    k5 = low(-25, -15); k5.foot('L', pos=[HX0 + 0.35, 0.13, -0.18], pole=[1, 0.3, -0.2])
+    k6 = G().move(dy=-0.18).turn_upper(Q(pitch=-10)); planted(k6)
+    return keyed([(0, k0, 'lin'), (4, k1, 'out'), (7, k2, 'in'), (9, k3, 'lin'), (11, k4, 'out'), (15, k5, 'smooth'), (20, k6, 'smooth'), (25, G(), 'smooth')])
+
+
+add('sweep', sweep(), src_='hand-keyed', c=9, h=11, e=25, limb='fL')
+
+# ---- lead uppercut: dip, drive up through the legs, fist rises past the face (hand-keyed)
+def uppercut():
+    k0 = G()
+    k1 = G().move(dx=0.03, dy=-0.12, dz=-0.04).turn_pelvis(Q(yaw=10, pitch=-6)).turn_upper(Q(yaw=12, pitch=-16, roll=8)); planted(k1)
+    k1.reach('L', k1.hip + np.array([0.26, 0.22, -0.18]), [-0.3, -1, -0.6]); k1.head(pitch=10)
+    k2 = G().move(dx=0.05, dy=-0.03, dz=-0.03).turn_pelvis(Q(yaw=-14)).turn_upper(Q(yaw=-22, pitch=-2)); planted(k2)
+    k2.reach('L', k2.hip + np.array([0.36, 0.62, -0.08]), [0, -1, -0.5])
+    k3 = G().move(dx=0.05, dy=0.06, dz=-0.02).turn_pelvis(Q(yaw=-24, pitch=6)).turn_upper(Q(yaw=-34, pitch=12)); planted(k3)
+    k3.arm('L', E=[0.42, 0.88, -0.2], H=[0.05, 0.99, 0.1]); k3.reach('R', k3.hip + np.array([0.18, 0.68, 0.16]), [0.2, -1, 0.5]); k3.head(pitch=-12)
+    k3.foot('R', d=[0, 0.05, 0])
+    k4 = k3.copy(); k4.move(dy=0.01); k4.turn_upper(Q(pitch=3))
+    k5 = G().move(dy=-0.06).turn_upper(Q(yaw=-10)); planted(k5)
+    return keyed([(0, k0, 'lin'), (4, k1, 'smooth'), (7, k2, 'in'), (9, k3, 'snap'), (11, k4, 'lin'), (16, k5, 'smooth'), (21, G(), 'smooth')])
+
+
+add('up', uppercut(), src_='hand-keyed', c=9, h=11, e=21, limb='hL')
+
+# ---- jumps (mocap) and the hand-keyed flying kick
+jstart = mocap_poses('ual2', 'NinjaJump_Start', 3, 14)
+add('jump', jstart, src_='UAL2 NinjaJump_Start')
+TUCK = mocap_poses('ual2', 'NinjaJump_Idle_Loop')
+add('air', TUCK[:-1], loop=True, src_='UAL2 NinjaJump_Idle_Loop')
+add('land', mocap_poses('ual2', 'NinjaJump_Land', 3, 20), src_='UAL2 NinjaJump_Land')
+
+
+def airkick():
+    t = TUCK[0]
+    hp = t.hp('L')
+    k1 = t.copy(); k1.turn_upper(Q(pitch=8)); k1.foot('L', pos=[hp[0] + 0.25, hp[1] - 0.28, -0.12], pole=[1, 1, 0])
+    k1.foot('R', pos=[hp[0] - 0.32, hp[1] - 0.55, 0.14], pole=[1, -0.2, 0.2])
+    k2 = t.copy(); k2.turn_pelvis(Q(yaw=-40, pitch=18)).turn_upper(Q(yaw=-18, pitch=24)); k2.head(pitch=-16)
+    k2.foot('L', pos=[hp[0] + 0.80, hp[1] - 0.55, -0.05], pole=[0, 1, 0.2])
+    k2.foot('R', pos=[hp[0] - 0.30, hp[1] - 0.52, 0.15], pole=[1, -0.3, 0.2])
+    k2.arm('L', E=[0.55, -0.3, -0.75], H=[0.5, 0.8, 0.3]); k2.arm('R', E=[-0.6, -0.55, 0.55], H=[-0.4, -0.85, 0.3])
+    k3 = k2.copy(); k3.foot('L', d=[0.03, -0.02, 0])
+    return keyed([(0, t.copy(), 'lin'), (3, k1, 'smooth'), (6, k2, 'snap'), (12, k3, 'lin'), (17, t.copy(), 'smooth')])
+
+
+add('airK', airkick(), src_='hand-keyed on UAL2 NinjaJump_Idle_Loop', c=6, h=12, e=17, limb='fL')
+# air punch: Punch_Jab upper body over the tuck
+ap = []
+for i, u in enumerate(mocap_poses('ual1', 'Punch_Jab')):
+    p = TUCK[0].copy(); p.qC = qmul(Q(pitch=-8), u.qC); p.qH = u.qH.copy(); p.cD = qrot(Q(pitch=-8), u.cD); p.a = {k: qrot(Q(pitch=-14), v) for k, v in u.a.items()}; ap.append(p)
+add('airP', ap, src_='UAL1 Punch_Jab over UAL2 NinjaJump_Idle_Loop', c=cj, h=cj + 3, e=nj - 1, limb='hL')
+
+# ---- two-hand blast (projectile specials, grab): chamber at the rear hip, thrust both palms (hand-keyed)
+def cast():
+    k1 = G().move(dx=-0.05, dy=-0.06, dz=0.03).turn_pelvis(Q(yaw=20)).turn_upper(Q(yaw=35, pitch=-6)); planted(k1)
+    k1.reach('R', k1.hip + np.array([-0.18, 0.30, 0.28]), [-1, -0.3, 0.3]); k1.reach('L', k1.hip + np.array([-0.08, 0.36, 0.20]), [-0.5, -1, -0.2])
+    k2 = G().move(dx=0.08, dy=-0.07, dz=-0.02).turn_pelvis(Q(yaw=-20)).turn_upper(Q(yaw=-25, pitch=-8)); planted(k2); k2.foot('R', d=[0.02, 0.02, 0])
+    k2.reach('R', k2.hip + np.array([0.78, 0.55, 0.04]), [0, -1, 0.6]); k2.reach('L', k2.hip + np.array([0.80, 0.68, -0.06]), [0, -1, -0.6])
+    k3 = k2.copy(); k3.move(dx=0.01)
+    return keyed([(0, G(), 'lin'), (6, k1, 'smooth'), (9, k2, 'snap'), (13, k3, 'lin'), (22, G(), 'smooth')])
+
+
+add('cast', cast(), src_='hand-keyed', c=9, h=13, e=22, limb='hb')
+oc = mocap('ual2', 'OverhandThrow')
+add('throw', mocap_poses('ual2', 'OverhandThrow'), src_='UAL2 OverhandThrow', c=13, h=15, e=oc['n'] - 1, limb='hR')
+
+# ---- reactions (mocap)
+add('hitH', mocap_poses('ual1', 'Hit_Head'), src_='UAL1 Hit_Head')
+add('hitC', mocap_poses('ual1', 'Hit_Chest'), src_='UAL1 Hit_Chest')
+kb = mocap_poses('ual2', 'Hit_Knockback')
+# airborne part: engine owns height and drift, so take the clip's vertical/horizontal travel out
+for i, p in enumerate(kb[:9]):
+    w = min(1, i / 2)
+    rehip(p, np.array([HX0 + (p.hip[0] - HX0) * (1 - w), GUARD.hip[1] * w + p.hip[1] * (1 - w), p.hip[2]]))
+add('knock', kb, src_='UAL2 Hit_Knockback', land=8)
+add('ko', mocap_poses('ual1', 'Death01'), src_='UAL1 Death01')
+add('getup', mocap_poses('ual2', 'LayToIdle'), src_='UAL2 LayToIdle')
+
+# ---- dashes
+spr = mocap_poses('ual1', 'Sprint_Loop')
+dashF = []
+for i, s in enumerate(spr[:13]):
+    p = s.copy(); u = G().turn_upper(Q(pitch=-14)); p.qC, p.qH, p.a, p.cD = u.qC, u.qH, u.a, u.cD
+    p.hip = np.array([HX0 + (s.hip[0] - spr[0].hip[0]) * 0.5, s.hip[1] - 0.06, s.hip[2]])
+    for sd in 'RL': p.an[sd] = s.an[sd] - np.array([spr[0].hip[0] - HX0, 0.06 * 0, 0])
+    dashF.append(p)
+add('dashF', dashF, src_='UAL1 Sprint_Loop (legs) + guard')
+
+
+def backdash():
+    k1 = G().move(dx=0.02, dy=-0.10).turn_upper(Q(pitch=-8)); planted(k1)
+    k2 = G().move(dx=-0.06, dy=0.04).turn_upper(Q(pitch=8)); k2.foot('L', pos=GUARD.an['L'] + [-0.12, 0.22, 0], pole=[1, 0, 0]); k2.foot('R', pos=GUARD.an['R'] + [0.05, 0.16, 0], pole=[1, 0, 0.3])
+    k3 = G().move(dy=-0.09).turn_upper(Q(pitch=-6)); planted(k3)
+    return keyed([(0, G(), 'lin'), (3, k1, 'smooth'), (7, k2, 'out'), (11, k3, 'in'), (16, G(), 'smooth')])
+
+
+add('dashB', backdash(), src_='hand-keyed')
+
+# ---- win: lead fist pumped overhead, chest open, chin up (hand-keyed on the relaxed idle)
+def win():
+    R0 = mocap_poses('ual1', 'Idle_Loop')[0]
+    k1 = G().move(dy=-0.08).turn_upper(Q(pitch=-10, yaw=10)); planted(k1)
+    k1.reach('L', k1.hip + np.array([0.15, 0.55, -0.2]), [0.2, -1, -0.6])
+    k2 = R0.copy(); k2.move(dy=0.02).turn_upper(Q(yaw=18, pitch=8)); k2.head(pitch=-12)
+    k2.arm('L', E=[0.12, 0.97, -0.2], H=[0.04, 0.99, 0.12]); k2.reach('R', k2.hip + np.array([0.04, 0.22, 0.30]), [-0.4, 0.2, 1])
+    k3 = k2.copy(); k3.move(dy=-0.015); k3.arm('L', H=[0.15, 0.97, 0.15]); k3.head(pitch=4)
+    return keyed([(0, G(), 'lin'), (6, k1, 'smooth'), (11, k2, 'snap'), (16, k3, 'smooth'), (24, k2.copy(), 'smooth')])
+
+
+add('win', win(), src_='hand-keyed on UAL1 Idle_Loop')
+add('winLoop', mocap_poses('ual2', 'Idle_FoldArms_Loop'), loop=True, src_='UAL2 Idle_FoldArms_Loop')
+
+
+# ---------------------------------------------------------------- write
+def main(out):
+    os.makedirs(out, exist_ok=True)
+    names = list(CLIPS); meta = {}; chunks = []; off = 0
+    for nm in names:
+        c = CLIPS[nm]; fr = c['frames']
+        if c['loop']:
+            fr = loopify(fr, 4)
+        arr = np.array([finalize(p) for p in fr], np.float64)
+        # quaternion hemisphere continuity
+        for qo in (3, 7, 11):
+            for i in range(1, len(arr)):
+                if np.dot(arr[i, qo:qo + 4], arr[i - 1, qo:qo + 4]) < 0: arr[i, qo:qo + 4] *= -1
+        q = np.empty_like(arr)
+        q[:, :3] = arr[:, :3] * 4096; q[:, 3:30] = arr[:, 3:30] * 32767; q[:, 30:36] = arr[:, 30:36] * 4096; q[:, 36:] = arr[:, 36:] * 32767
+        q = np.clip(np.round(q), -32767, 32767).astype('<i2')
+        chunks.append(q.tobytes())
+        m = dict(off=off, n=len(arr), loop=c['loop'], src=c['src']); m.update({k: v for k, v in c['meta'].items()})
+        meta[nm] = m; off += len(arr)
+    data = b''.join(chunks)
+    open(os.path.join(out, 'clips.bin'), 'wb').write(data)
+    hdr = dict(version=1, fps=FPS, ch=42, scale=dict(pos=1 / 4096, rot=1 / 32767),
+               layout='hip3 qP4 qC4 qH4 cD3 R.E3 R.H3 L.E3 L.H3 anR3 anL3 kpR3 kpL3 (char space: +x fwd, +y up, +z right/near; units: leg length)',
+               consts=dict(th=TH, sh=SH, anY=C['anY'], hx0=HX0, guardHipY=float(GUARD.hip[1])), clips=meta)
+    json.dump(hdr, open(os.path.join(out, 'clips.json'), 'w'), indent=0)
+    print('clips', len(names), 'frames', off, 'bytes', len(data))
+    return CLIPS
+
+
+if __name__ == '__main__':
+    main(sys.argv[1] if len(sys.argv) > 1 else 'out')

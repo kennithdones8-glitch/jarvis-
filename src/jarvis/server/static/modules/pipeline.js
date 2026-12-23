@@ -16,9 +16,9 @@
 const QKEY = 'pc3d-quality';
 const PRESETS = {
   //        pixel ratio cap, MSAA samples, shadow map, bloom, reflector scale, contact shadows
-  low:    { pr: 1.0, samples: 0, shadow: 1024, bloom: false, refl: 0.35, fxaa: true },
-  medium: { pr: 1.5, samples: 2, shadow: 1024, bloom: true, refl: 0.5, fxaa: false },
-  high:   { pr: 2.0, samples: 4, shadow: 2048, bloom: true, refl: 1.0, fxaa: false },
+  low:    { pr: 1.0, samples: 0, shadow: 1024, bloom: false, refl: 0.35, fxaa: true, sharp: 0.35 },
+  medium: { pr: 1.5, samples: 2, shadow: 1024, bloom: true, refl: 0.5, fxaa: false, sharp: 0.55 },
+  high:   { pr: 2.0, samples: 4, shadow: 2048, bloom: true, refl: 1.0, fxaa: false, sharp: 0.7 },
 };
 const TIERS = ['low', 'medium', 'high'];
 
@@ -56,7 +56,7 @@ const GRADE_FRAG = `
 precision highp float;
 uniform sampler2D tDiffuse;
 uniform vec3 uLift, uGamma, uGain, uShTint, uHiTint;
-uniform float uSat, uContrast, uVig, uAspect, uTime, uGradeOn;
+uniform float uSat, uContrast, uVig, uAspect, uTime, uGradeOn, uSharp;
 uniform vec2 uTexel;
 #include <tonemapping_pars_fragment>
 #include <colorspace_pars_fragment>
@@ -98,6 +98,14 @@ void main() {
   }
   #endif
   vec3 c = tm(src.rgb);
+  if (uSharp > 0.) { // contrast-adaptive sharpening: restores texture and edge crispness lost to MSAA / bloom, no halos
+    vec3 a = tm(texture2D(tDiffuse, vUv + vec2(0., uTexel.y)).rgb), b = tm(texture2D(tDiffuse, vUv - vec2(0., uTexel.y)).rgb);
+    vec3 d = tm(texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.)).rgb), e = tm(texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.)).rgb);
+    vec3 mn = min(c, min(min(a, b), min(d, e))), mx = max(c, max(max(a, b), max(d, e)));
+    vec3 amp = sqrt(clamp(min(mn, 1. - mx) / max(mx, vec3(1e-4)), 0., 1.));
+    vec3 w = -amp / mix(8., 5., uSharp);
+    c = clamp((c + (a + b + d + e) * w) / (1. + 4. * w), 0., 1.);
+  }
   #ifdef SRGB_TRANSFER
   c = sRGBTransferOETF(vec4(c, 1.)).rgb;
   #endif
@@ -177,7 +185,7 @@ export function createPipeline(ctx) {
   Object.assign(out.uniforms, {
     uLift: { value: new T.Vector3() }, uGamma: { value: new T.Vector3(1, 1, 1) }, uGain: { value: new T.Vector3(1, 1, 1) },
     uShTint: { value: new T.Vector3(1, 1, 1) }, uHiTint: { value: new T.Vector3(1, 1, 1) },
-    uSat: { value: 1 }, uContrast: { value: 0 }, uVig: { value: 0 }, uAspect: { value: 16 / 9 }, uTime: { value: 0 }, uGradeOn: { value: 1 },
+    uSat: { value: 1 }, uContrast: { value: 0 }, uVig: { value: 0 }, uAspect: { value: 16 / 9 }, uTime: { value: 0 }, uGradeOn: { value: 1 }, uSharp: { value: 0.6 },
     uTexel: { value: new T.Vector2(1 / 1280, 1 / 720) },
   });
   out.material.fragmentShader = GRADE_FRAG;
@@ -385,6 +393,7 @@ export function createPipeline(ctx) {
     const rb = composer.renderTarget2;
     if (rb.samples !== samples) { rb.samples = samples; rb.dispose(); }
     setFXAA(samples === 0);
+    out.material.uniforms.uSharp.value = P.sharp ?? 0.5;
     bloom.enabled = P.bloom;
     R.setPixelRatio(effectivePR());
     if (cssW) { R.setSize(cssW, cssH, false); composer.setPixelRatio(R.getPixelRatio()); composer.setSize(cssW, cssH); }

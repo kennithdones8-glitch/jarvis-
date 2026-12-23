@@ -1588,12 +1588,12 @@ class Dashboard:
                               {"Cache-Control": "max-age=86400"})
         if m := re.fullmatch(r"/static/((?:icon-(?:192|512)|apple-touch-icon)\.png)", url.path):
             return self._send(h, 200, (STATIC / m.group(1)).read_bytes(), "image/png", {"Cache-Control": "max-age=86400"})
-        if m := re.fullmatch(r"/static/assets/(arena-forge/(?:[a-z]+_(?:color|normal|arm)\.webp|(?:pipes|powerbox)\.glb))", url.path):
+        if m := re.fullmatch(r"/static/assets/(arena-forge/(?:[a-z]+_(?:color|normal|arm)\.webp|(?:pipes|powerbox)\.glb)|anim/clips\.(?:json|bin))", url.path):
             # Paragon Clash arena assets (CC0 scans and models, see assets/arena-forge/CREDITS.md)
             f = STATIC / "assets" / m.group(1)
             if not f.is_file():
                 raise HttpError(404, "not found")
-            ctype = "image/webp" if m.group(1).endswith(".webp") else "model/gltf-binary"
+            ctype = {"webp": "image/webp", "glb": "model/gltf-binary", "json": "application/json", "bin": "application/octet-stream"}[m.group(1).rsplit(".", 1)[1]]
             return self._send(h, 200, f.read_bytes(), ctype, {"Cache-Control": "max-age=86400"})
         if m := re.fullmatch(r"/static/heroes/((?:index|warden|volt|flux|aerion|kitsune|graven|flailo)\.json"
                              r"|(?:warden|volt|flux|aerion|kitsune|graven|flailo)\.bin"
@@ -1604,7 +1604,7 @@ class Dashboard:
             if not f.is_file():
                 raise HttpError(404, "not found")
             return self._send(h, 200, f.read_bytes(), ctype, {"Cache-Control": "max-age=86400"})
-        if m := re.fullmatch(r"/static/modules/(arena-roof|arena-forge|arena-neon|pipeline|vfx3d|anim3d|outfits)\.js", url.path):
+        if m := re.fullmatch(r"/static/modules/(arena-roof|arena-forge|arena-neon|pipeline|vfx3d|anim3d|outfits|clips3d)\.js", url.path):
             # Paragon Clash 3D modules (arenas, lighting pipeline, combat effects, motion), imported by paragon3d.js
             return self._send(h, 200, (STATIC / "modules" / f"{m.group(1)}.js").read_bytes(), "text/javascript; charset=utf-8")
         if url.path in ("/static/bodies.json", "/static/bodies.bin"):  # Paragon Clash hero meshes (MakeHuman CC0)

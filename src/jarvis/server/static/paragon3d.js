@@ -5,6 +5,7 @@ import * as T from './three-bundle.js';
 import { createPipeline, makeEnvScene, costumeShaderPatch } from './modules/pipeline.js';
 import { createVFX } from './modules/vfx3d.js';
 import * as Anim from './modules/anim3d.js';
+import * as Clips from './modules/clips3d.js'; // [anim2] baked mocap + hand-keyed clips, time-warped to the engine
 import { loadOutfits, buildOutfit, skinMaterial } from './modules/outfits.js'; // [outfits] modelled clothing and armour
 import { build as buildForgeArena } from './modules/arena-forge.js';
 import { build as buildNeonArena } from './modules/arena-neon.js';
@@ -971,7 +972,8 @@ class Hero {
     if (Anim.between(this.anim, this, f)) return; // no new engine step: interpolate the last two
     const sk = A.skel(f, pose, !!this.portrait), face = f.face, k = this.k, B = this.bones, s = this.s;
     this.rig.position.set(ox, GROUND - oy, 0); this.rig.scale.set(face, 1, 1);
-    const P = this.fk(f, sk);
+    const P0 = this.fk(f, sk), P = Clips.drive(this, f, sk, P0); // [anim2] clip pose (falls back to fk)
+    if (this.stretchy && P !== P0) { const sw = P.lead === 2; P[1].st = P0[sw ? 2 : 1].st; P[2].st = P0[sw ? 1 : 2].st; } // [outfits] keep Flailo's stretch on clip poses
     Anim.shapePose(this.anim, this, f, P, ox, oy); // lean, recoil, landing squash, look-at
     const m1 = new T.Matrix4(), m2 = new T.Matrix4();
     const frame = (y, m) => { const z = V(0, 0, 1).addScaledVector(y, -y.z).normalize(); m.makeBasis(V().crossVectors(y, z), y, z); return m; };
@@ -999,15 +1001,16 @@ class Hero {
     // world-space anchors for effects and gear that is not part of the body
     const Wd = (l) => V(ox + face * l.x, GROUND - oy + l.y, l.z), Wv = (d) => V(face * d.x, d.y, d.z);
     const fist1 = Wd(P[1].wr.clone().addScaledVector(P[1].dH, 0.5 * k * this.rF)), fist2 = Wd(P[2].wr.clone().addScaledVector(P[2].dH, 0.5 * k * this.rF));
+    const LD = P.lead === 2 ? 2 : 1, fistL = LD === 2 ? fist2 : fist1; // [anim2] lead hand (far side when clip-driven)
     const hip = Wd(P.hip), U = Wv(P.U), F = Wv(P.F), Sd = V().crossVectors(F, U).normalize(), TL = this.torsoLen;
     if (this.hglow) { this.hglow[0].position.copy(fist1); this.hglow[1].position.copy(fist2); this.hglow.forEach(o => o.scale.setScalar(5 * s)); }
     if (this.blade) {
       const on = f.st === 'attack' || f.st === 'super' || f.blade; this.blade.visible = !!on;
-      const hd = Wv(P[1].dH);
-      this.blade.position.copy(fist1).addScaledVector(hd, 34 * s); basis(this.blade, hd, V().crossVectors(ZAX, hd)); this.blade.scale.set(62 * s, 3.2 * s, 1.2 * s);
+      const hd = Wv(P[LD].dH); // [anim2]
+      this.blade.position.copy(fistL).addScaledVector(hd, 34 * s); basis(this.blade, hd, V().crossVectors(ZAX, hd)); this.blade.scale.set(62 * s, 3.2 * s, 1.2 * s);
     }
     if (this.stones) this.stones.forEach((o, i) => { const a = G.tick * 0.03 + i * 1.256, c = hip.clone().addScaledVector(U, TL * 0.8); o.position.set(c.x + Math.cos(a) * 62 * s, c.y + Math.sin(a * 2) * 10 * s, c.z + Math.sin(a) * 62 * s); o.scale.setScalar((5.5 + (i % 3)) * s); o.rotation.set(a * 1.7 + i, a * 1.3, a * 0.6); });
-    if (this.rocks) { const on = f.rockArm || f.beast; this.rocks.forEach((o, i) => { o.visible = !!on; const a = i * 1.05; o.position.copy(fist1).add(V(Math.cos(a) * 9 * s, Math.sin(a) * 9 * s, Math.sin(a * 2) * 7 * s)); o.scale.setScalar((f.rockArm ? 11 : 7) * s); o.rotation.set(a, a * 2, 0); }); }
+    if (this.rocks) { const on = f.rockArm || f.beast; this.rocks.forEach((o, i) => { o.visible = !!on; const a = i * 1.05; o.position.copy(fistL).add(V(Math.cos(a) * 9 * s, Math.sin(a) * 9 * s, Math.sin(a * 2) * 7 * s)); o.scale.setScalar((f.rockArm ? 11 : 7) * s); o.rotation.set(a, a * 2, 0); }); }
     this.bodyC = Wd(P.hip.clone().lerp(P.chest, 0.6));
     if (this.cape && !this.portrait) this.drapeCape(f, sk, ox, oy, F, U, Sd, 1.25 * k, this.J.shoulder1.z * 1.15, Wd(P.neck));
     if (this.scarf && !this.portrait) this.drapeScarf(f, sk, ox, oy);

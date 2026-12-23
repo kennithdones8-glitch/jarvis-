@@ -104,17 +104,23 @@
    {
     "slot": "armor",
     "asset": "clothes/matcreator_mc-scifi-armor_helios",
-    "recolor": {
-     "tint": [
-      235,
-      240,
-      250
-     ],
-     "gain": 1.35
-    },
-    "rough": 0.32,
-    "metal": 0.6,
-    "clearcoat": 0.6
+    "rough": 0.28,
+    "metal": 0.55,
+    "clearcoat": 0.8,
+    "no_map": true,
+    "color": "#e6ebf2",
+    "keep_bones": [
+     12,
+     2,
+     3,
+     5,
+     6,
+     7,
+     9,
+     10,
+     11
+    ],
+    "whole_pieces": true
    },
    {
     "slot": "gloves",
@@ -264,17 +270,11 @@
     "keep_bones": [
      12
     ],
-    "recolor": {
-     "tint": [
-      240,
-      236,
-      228
-     ],
-     "gain": 1.35
-    },
-    "rough": 0.35,
-    "metal": 0.4,
-    "clearcoat": 0.5
+    "rough": 0.3,
+    "metal": 0.35,
+    "clearcoat": 0.7,
+    "no_map": true,
+    "color": "#f2eee6"
    },
    {
     "slot": "hair",

@@ -1,0 +1,244 @@
+{
+"version": 1,
+"fps": 30,
+"ch": 42,
+"scale": {
+"pos": 0.000244140625,
+"rot": 3.051850947599719e-05
+},
+"layout": "hip3 qP4 qC4 qH4 cD3 R.E3 R.H3 L.E3 L.H3 anR3 anL3 kpR3 kpL3 (char space: +x fwd, +y up, +z right/near; units: leg length)",
+"consts": {
+"th": 0.48242323411544613,
+"sh": 0.5175767658845539,
+"anY": 0.1249715126478829,
+"hx0": -0.026544793476264192,
+"guardHipY": 0.9943533707138772
+},
+"clips": {
+"idle": {
+"off": 0,
+"n": 32,
+"loop": true,
+"src": "hand-keyed on UAL1 Punch_Jab guard"
+},
+"relax": {
+"off": 32,
+"n": 76,
+"loop": true,
+"src": "UAL1 Idle_Loop"
+},
+"enter": {
+"off": 108,
+"n": 27,
+"loop": false,
+"src": "UAL1 Punch_Enter"
+},
+"walk": {
+"off": 135,
+"n": 40,
+"loop": true,
+"src": "UAL1 Walk_Loop (legs) + guard"
+},
+"crouch": {
+"off": 175,
+"n": 40,
+"loop": true,
+"src": "hand-keyed"
+},
+"block": {
+"off": 215,
+"n": 2,
+"loop": false,
+"src": "hand-keyed"
+},
+"cblock": {
+"off": 217,
+"n": 2,
+"loop": false,
+"src": "hand-keyed"
+},
+"jab": {
+"off": 219,
+"n": 27,
+"loop": false,
+"src": "UAL1 Punch_Jab",
+"c": 6,
+"h": 8,
+"e": 26,
+"limb": "hL"
+},
+"cross": {
+"off": 246,
+"n": 31,
+"loop": false,
+"src": "UAL1 Punch_Cross",
+"c": 9,
+"h": 12,
+"e": 30,
+"limb": "hR"
+},
+"low": {
+"off": 277,
+"n": 27,
+"loop": false,
+"src": "UAL1 Punch_Jab on hand-keyed crouch",
+"c": 6,
+"h": 8,
+"e": 26,
+"limb": "hL"
+},
+"hook": {
+"off": 304,
+"n": 21,
+"loop": false,
+"src": "hand-keyed",
+"c": 7,
+"h": 9,
+"e": 20,
+"limb": "hL"
+},
+"kick": {
+"off": 325,
+"n": 23,
+"loop": false,
+"src": "hand-keyed",
+"c": 8,
+"h": 10,
+"e": 22,
+"limb": "fL"
+},
+"sweep": {
+"off": 348,
+"n": 26,
+"loop": false,
+"src": "hand-keyed",
+"c": 9,
+"h": 11,
+"e": 25,
+"limb": "fL"
+},
+"up": {
+"off": 374,
+"n": 22,
+"loop": false,
+"src": "hand-keyed",
+"c": 9,
+"h": 11,
+"e": 21,
+"limb": "hL"
+},
+"jump": {
+"off": 396,
+"n": 12,
+"loop": false,
+"src": "UAL2 NinjaJump_Start"
+},
+"air": {
+"off": 408,
+"n": 60,
+"loop": true,
+"src": "UAL2 NinjaJump_Idle_Loop"
+},
+"land": {
+"off": 468,
+"n": 18,
+"loop": false,
+"src": "UAL2 NinjaJump_Land"
+},
+"airK": {
+"off": 486,
+"n": 18,
+"loop": false,
+"src": "hand-keyed on UAL2 NinjaJump_Idle_Loop",
+"c": 6,
+"h": 12,
+"e": 17,
+"limb": "fL"
+},
+"airP": {
+"off": 504,
+"n": 27,
+"loop": false,
+"src": "UAL1 Punch_Jab over UAL2 NinjaJump_Idle_Loop",
+"c": 6,
+"h": 9,
+"e": 26,
+"limb": "hL"
+},
+"cast": {
+"off": 531,
+"n": 23,
+"loop": false,
+"src": "hand-keyed",
+"c": 9,
+"h": 13,
+"e": 22,
+"limb": "hb"
+},
+"throw": {
+"off": 554,
+"n": 41,
+"loop": false,
+"src": "UAL2 OverhandThrow",
+"c": 13,
+"h": 15,
+"e": 40,
+"limb": "hR"
+},
+"hitH": {
+"off": 595,
+"n": 14,
+"loop": false,
+"src": "UAL1 Hit_Head"
+},
+"hitC": {
+"off": 609,
+"n": 11,
+"loop": false,
+"src": "UAL1 Hit_Chest"
+},
+"knock": {
+"off": 620,
+"n": 26,
+"loop": false,
+"src": "UAL2 Hit_Knockback",
+"land": 8
+},
+"ko": {
+"off": 646,
+"n": 73,
+"loop": false,
+"src": "UAL1 Death01"
+},
+"getup": {
+"off": 719,
+"n": 47,
+"loop": false,
+"src": "UAL2 LayToIdle"
+},
+"dashF": {
+"off": 766,
+"n": 13,
+"loop": false,
+"src": "UAL1 Sprint_Loop (legs) + guard"
+},
+"dashB": {
+"off": 779,
+"n": 17,
+"loop": false,
+"src": "hand-keyed"
+},
+"win": {
+"off": 796,
+"n": 25,
+"loop": false,
+"src": "hand-keyed on UAL1 Idle_Loop"
+},
+"winLoop": {
+"off": 821,
+"n": 76,
+"loop": true,
+"src": "UAL2 Idle_FoldArms_Loop"
+}
+}
+}

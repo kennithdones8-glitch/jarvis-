@@ -26,3 +26,11 @@ Builds the 3D hero outfits served from `src/jarvis/server/static/heroes/`, fully
 * `export_glb.py` (Blender `bpy`): decimates the Poly Haven pipe and power-box models and exports GLB with WebP textures.
 
 Output goes to `src/jarvis/server/static/assets/arena-forge/`; its `CREDITS.md` lists every source, author and licence.
+
+## Animation clips (`anim/`)
+
+* `build_clips.py`: bakes the CC0 Quaternius Universal Animation Library clips (UAL1 + UAL2, Godot "Standard" GLB)
+  plus the hand-keyed Paragon moves (kicks, sweep, uppercut, flying kick, blast, blocks, win) into
+  `assets/anim/clips.json` + `clips.bin` (30 fps, int16, 42 channels per frame). Uses `gltfanim.py`, `joints.py`, `rep.py`.
+* At runtime `modules/clips3d.js` time-warps each clip to the engine's move frames, pulls the striking hand or foot
+  onto the 2D hitbox on active frames, and applies each hero's own stance and rhythm (`STYLE` table).

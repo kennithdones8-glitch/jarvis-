@@ -60,7 +60,7 @@ def test_the_body_meshes_are_whole_and_credited():
     assert set(meta["variants"]) == {"hero", "brute", "youth", "female"}
 
 
-MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d", "outfits")
+MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d", "outfits", "clips3d")
 
 
 def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(dash):
@@ -80,6 +80,9 @@ def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(da
         fetches = re.findall(r"fetch\(([^)]*)\)", code)
         if name == "outfits":   # the outfit loader reads only the game's own heroes/ folder
             assert fetches and all(re.match(r"new URL\([`']heroes/", f) for f in fetches), fetches
+        elif name == "clips3d":  # the clip driver reads only the game's own assets/anim folder
+            assert fetches and all(re.match(r"new URL\('clips\.(json|bin)', BASE", f) for f in fetches), fetches
+            assert "new URL('../assets/anim/', import.meta.url)" in code
         else:
             assert not fetches, (name, fetches)
         if name != "pipeline":
@@ -120,3 +123,13 @@ def test_arena_assets_are_served_only_by_exact_name(dash):
     for bad in ("/static/assets/arena-forge/CREDITS.md", "/static/assets/arena-forge/../../app.py",
                 "/static/assets/arena-forge/x.png", "/static/assets/other/pipes.glb"):
         assert call(d, bad)[0] == 404
+
+
+def test_animation_clips_are_served_and_credited(dash):
+    d, *_ = dash
+    for name in ("clips.json", "clips.bin"):
+        assert call(d, f"/static/assets/anim/{name}")[0] == 200
+        assert call(d, f"/static/assets/anim/{name}", cookie=False)[0] == 401
+    assert call(d, "/static/assets/anim/CREDITS.md")[0] == 404
+    assert "CC0" in (STATIC / "assets" / "anim" / "CREDITS.md").read_text()
+    assert "from './modules/clips3d.js'" in (STATIC / "paragon3d.js").read_text()

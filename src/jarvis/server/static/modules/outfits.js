@@ -23,7 +23,7 @@ export async function loadOutfits(T, base) {
     const key = path + (srgb ? ':s' : ':l');
     if (!texCache.has(key)) {
       texCache.set(key, loader.loadAsync(new URL('heroes/' + path, base).href).then(t => {
-        t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.flipY = true; t.anisotropy = 4; t.userData.shared = true; return t;
+        t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.flipY = true; t.anisotropy = 8; t.userData.shared = true; return t;
       }));
     }
     return texCache.get(key);

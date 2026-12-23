@@ -78,18 +78,15 @@
    "skinWeight": 1547632,
    "mat": {
     "name": "matcreator_mc-scifi-armor_helios",
-    "rough": 0.35,
-    "metal": 0.4,
-    "color": "#ffffff",
+    "rough": 0.3,
+    "metal": 0.35,
+    "color": "#f2eee6",
     "side": "front",
     "emissive": null,
     "sheen": 0,
-    "clearcoat": 0.5,
+    "clearcoat": 0.7,
     "emissiveIntensity": 1,
-    "emissiveMap": false,
-    "map": "tex/aerion-chest-c.webp",
-    "alphaTest": null,
-    "transparent": false
+    "emissiveMap": false
    },
    "fmt": "h"
   },
