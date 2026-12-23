@@ -1,0 +1,143 @@
+/* Grand Prix Series styles (see games/kerbside/FORMULA.md): the series screens (racer-formula-ui.js) and the in-race
+   overlay (racer-formula-view.js). Built on racer.css's tokens and classes. No text under 12px. */
+
+/* ---- tyres: a ring in the compound's colour with its letter ---- */
+.race-stage .gp-tyre { display: inline-grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%;
+  border: 2.5px solid #888; background: #111; font: 700 12px/1 var(--r-display); color: #fff; vertical-align: middle; flex: none; }
+.race-stage .gp-tyre.big { width: 26px; height: 26px; font-size: 14px; }
+.race-stage .gp-t-soft { border-color: #ff4b4b; } .race-stage .gp-t-medium { border-color: #ffd23a; } .race-stage .gp-t-hard { border-color: #f2f2f2; }
+.race-stage .gp-t-inter { border-color: #3dd16b; } .race-stage .gp-t-wet { border-color: #38a0ff; } .race-stage .gp-t-none { visibility: hidden; }
+
+/* ---- screens ---- */
+.gp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.gp-two .race-classif td { font-size: 15px; }
+.race-classif tr.gp-gap td { color: var(--r-muted); padding: 0 4px; border-top: 0; }
+.race-classif td .race-sw { margin-right: 6px; }
+.gp-results tr.me td, .gp-two tr.me td { background: var(--r-dim); }
+.gp-teamname { font-family: var(--r-sans); }
+.gp-confirm { display: grid; gap: 8px; }
+.gp-confirm .race-goal { font-size: 15px; }
+.gp-sessions .race-li { padding: 9px 0; }
+.gp-area { display: grid; gap: 6px; padding: 9px 0; border-top: 1px solid var(--r-faint); }
+.gp-area-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.gp-area-h b { font: 700 16px var(--r-display); text-transform: uppercase; letter-spacing: .04em; color: var(--r-gold-hi); }
+.gp-setup { display: grid; gap: 12px; }
+.gp-setrow { display: grid; gap: 5px; }
+.gp-setrow .race-lbl { margin: 0; }
+.gp-seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; max-width: 360px; }
+.gp-segbtn { all: unset; box-sizing: border-box; text-align: center; cursor: pointer; padding: 8px 0; min-height: 38px; font: 700 15px var(--r-display);
+  border: 1px solid var(--r-line); color: var(--r-text); background: rgba(255, 255, 255, .03); font-variant-numeric: tabular-nums; }
+.gp-segbtn.on { background: var(--r-gold); border-color: var(--r-gold); color: #1a1206; }
+.gp-segbtn:hover { border-color: var(--r-gold); }
+.gp-segbtn:focus-visible { outline: 2px solid var(--r-gold-hi); outline-offset: 1px; }
+.gp-hint { font-size: 13px; }
+.gp-eng { font-size: 15px; }
+.gp-plan { display: grid; gap: 10px; }
+.gp-details > summary { cursor: pointer; }
+.gp-details > summary:focus-visible { outline: 2px solid var(--r-gold-hi); }
+.gp-details[open] > summary { margin-bottom: 8px; }
+.gp-results td { font-size: 15px; }
+.gp-results td.gp-tyres { white-space: nowrap; text-align: left; } .gp-results td.gp-tyres .gp-tyre { margin-right: 2px; }
+.gp-pen { color: var(--r-red); font-size: 13px; } .gp-fl { color: #c58cff; font-size: 13px; }
+@media (max-width: 560px) {
+  .gp-results td { font-size: 14px; padding: 4px 2px; }
+  .gp-results td.gp-tyres .gp-tyre { width: 16px; height: 16px; font-size: 12px; border-width: 2px; margin-right: 1px; }
+  .gp-seg { max-width: none; }
+}
+
+/* ---- in race: the tower, flags, pit status and radio captions ---- */
+.gp-hud { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.gp-tower { top: 10px; left: 10px; width: 200px; pointer-events: auto; cursor: pointer; transform: skewX(-6deg); transform-origin: top left; }
+.gp-tower > * { transform: skewX(6deg); }
+.gp-tower-h { display: flex; justify-content: space-between; padding: 4px 9px; font: 700 12px var(--r-display); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--r-muted); border-bottom: 1px solid var(--r-line); }
+.gp-tower-h span:last-child { color: var(--r-gold-hi); }
+.gp-row { display: grid; grid-template-columns: 18px 4px minmax(0, 1fr) 18px 58px; gap: 6px; align-items: center; padding: 2px 9px; font: 600 14px var(--r-display); }
+.gp-row .pos { color: var(--r-muted); text-align: right; } .gp-row .code { letter-spacing: .04em; } .gp-row .gap { text-align: right; color: var(--r-muted); font-size: 13px; }
+.gp-row .race-chip { width: 4px; height: 14px; margin: 0; display: block; }
+.gp-row.me { background: linear-gradient(90deg, rgba(217, 180, 95, .35), rgba(217, 180, 95, .05)); } .gp-row.me .code { color: var(--r-gold-hi); }
+.gp-row.out { opacity: .45; } .gp-row.sep { border-top: 1px dashed var(--r-line); }
+.gp-pitmark { font: 700 12px var(--r-display); color: #1a1206; background: var(--r-amber); padding: 0 2px; text-align: center; letter-spacing: 0; }
+.gp-flag, .gp-pit { left: 50%; transform: translateX(-50%); padding: 4px 12px; font: 700 15px var(--r-display); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.gp-flag { top: 60px; } .gp-pit { top: 94px; }
+.gp-flag.sc, .gp-flag.yellow { background: #ffd23a; color: #1a1206; border-color: #ffd23a; }
+.gp-flag.blue { background: #2f7de1; color: #fff; border-color: #2f7de1; }
+.gp-flag.pen { background: rgba(60, 6, 8, .9); color: #ffb3b6; border-color: var(--r-red); }
+.gp-pit.want { color: var(--r-amber); border-color: var(--r-amber); } .gp-pit.stopped { color: var(--r-ok); border-color: var(--r-ok); }
+.gp-radio { left: 50%; bottom: 14px; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); box-sizing: border-box; padding: 6px 12px;
+  font: 500 14px/1.35 var(--r-sans); border-left: 3px solid var(--r-gold); }
+.gp-radio { display: grid; gap: 3px; }
+.gp-radio b { font: 700 13px var(--r-display); letter-spacing: .1em; color: var(--r-gold-hi); }
+.gp-line.control b { color: #ffd23a; }
+.race-meter.ers b { background: #38c8ff; } .race-meter.ers.hot b { background: #7ff0ff; } .race-meter.ers.hot span { color: #7ff0ff; }
+.race-modebox.gp-boost { border-bottom-color: #38c8ff; box-shadow: 0 0 14px rgba(56, 200, 255, .45); }
+/* BOX and ERS beside the pads (they follow the pads' left-handed and large settings) */
+.gp-padgrp { align-self: flex-end; gap: 10px; }
+.race-pad.gp-pad { width: 54px; height: 54px; font-size: 13px; }
+.race-pad.gp-pad.box { border-color: var(--r-amber); color: var(--r-amber); }
+.race-pad.gp-pad.box.on { background: var(--r-amber); color: #1a1206; }
+.race-pad.gp-pad.ers { border-color: #38c8ff; color: #38c8ff; }
+.race-pad.gp-pad.ers.on, .race-pad.gp-pad.ers.active { background: rgba(56, 200, 255, .35); color: #fff; }
+.race-stage:has(.race-pads:not([hidden])) .gp-radio { bottom: 150px; }
+@media (max-width: 640px) {
+  .gp-tower { width: 150px; }
+  .gp-row { grid-template-columns: 14px 4px minmax(0, 1fr) 16px 44px; gap: 4px; padding: 1px 6px; font-size: 13px; }
+  .gp-row .gap { font-size: 12px; }
+  .gp-row .gp-tyre { width: 16px; height: 16px; border-width: 2px; }
+  .gp-flag, .gp-pit { font-size: 13px; padding: 3px 9px; }
+  .gp-flag, .gp-pit { left: auto; right: 8px; transform: none; }
+  .gp-flag { top: 216px; } .gp-pit { top: 248px; }
+  .gp-radio { font-size: 13px; padding: 5px 9px; }
+  .race-stage:has(.race-pads:not([hidden])) .gp-radio { bottom: 128px; }
+  /* portrait phone: the tyres and ERS panel tucks under the tower, top left, so the middle and lower half stay clear
+     for the road ahead and your car */
+  .race-stage.gp-stage .race-modebox { top: 150px; bottom: auto; left: 10px; right: auto; transform: none; width: 150px; box-sizing: border-box;
+    padding: 4px 8px; font-size: 13px; white-space: nowrap; line-height: 1.2; }
+  .race-stage.gp-stage .race-meters { display: grid; gap: 2px; }
+  .race-stage.gp-stage .race-meter { justify-content: space-between; margin-top: 2px; }
+  .race-stage.gp-stage .race-modebox .race-meter i { width: 56px; }
+  .race-pad.gp-pad { width: 46px; height: 46px; font-size: 12px; }
+  .gp-padgrp { flex-direction: column; gap: 8px; }
+}
+
+/* ---- the live circuit map in the race HUD (replaces the standard minimap) ---- */
+.gp-map { right: 10px; top: 190px; width: 196px; height: 150px; padding: 0; background: rgba(5, 4, 3, .72); }
+@media (max-width: 640px) {
+  .gp-map { right: auto; left: 10px; width: 132px; height: 100px; }
+}
+
+/* ---- circuit guides: the weekend, strategy and calendar maps (drawn by KerbsideFormulaView.drawMap) ---- */
+.gp-circuit { gap: 10px; }
+.gp-circuit-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.gp-circuit-h b { font: 700 20px var(--r-display); text-transform: uppercase; letter-spacing: .04em; color: var(--r-gold-hi); }
+.gp-cmap { display: block; width: 100%; height: auto; max-height: 440px; box-sizing: border-box; border: 1px solid var(--r-faint);
+  background: radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, .05), transparent 70%), repeating-linear-gradient(0deg, transparent 0 23px, rgba(255, 255, 255, .025) 23px 24px),
+    repeating-linear-gradient(90deg, transparent 0 23px, rgba(255, 255, 255, .025) 23px 24px), #0c0b09; touch-action: manipulation; }
+.gp-cmap.compact { max-height: 300px; }
+.gp-cmap.mini { max-height: 150px; border: 0; background: transparent; }
+.gp-cornercap { min-height: 1.45em; color: var(--r-text); font-weight: 600; }
+.gp-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.gp-key { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--r-display); letter-spacing: .05em; text-transform: uppercase; color: var(--r-muted); }
+.gp-key i { display: inline-block; width: 18px; height: 5px; border-radius: 3px; }
+.gp-key-s1 { background: #ff4f58; } .gp-key-s2 { background: #36a9ff; } .gp-key-s3 { background: #ffcf3a; }
+.gp-key-boost { background: repeating-linear-gradient(90deg, #3dffa8 0 6px, transparent 6px 9px); }
+.gp-key-det { width: 4px !important; height: 14px !important; background: #3dffa8; }
+.gp-key-pit { background: repeating-linear-gradient(90deg, #b9bcc4 0 5px, transparent 5px 8px); }
+.gp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.gp-fact { display: grid; gap: 1px; border-top: 1px solid var(--r-line); padding-top: 5px; min-width: 0; }
+.gp-fact .race-lbl { margin: 0; } .gp-fact b { font: 700 17px var(--r-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.gp-corners > summary { cursor: pointer; } .gp-corners > summary:focus-visible { outline: 2px solid var(--r-gold-hi); }
+.gp-cornerlist { margin: 8px 0 0; padding: 0; list-style: none; columns: 2; column-gap: 16px; font-size: 14px; color: var(--r-text); }
+.gp-cornerlist li { break-inside: avoid; padding: 2px 0; } .gp-cornerlist b { display: inline-block; min-width: 22px; color: var(--r-gold-hi); font-family: var(--r-display); }
+.gp-calendar { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+.gp-round { display: grid; gap: 4px; align-content: start; padding: 10px; border: 1px solid var(--r-faint); background: rgba(255, 255, 255, .02); min-width: 0; }
+.gp-round.current { border-color: var(--r-gold); box-shadow: inset 0 0 0 1px var(--r-gold); } .gp-round.done { opacity: .75; }
+.gp-round-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.gp-round-h b { font: 700 14px var(--r-display); letter-spacing: .1em; text-transform: uppercase; color: var(--r-muted); }
+.gp-round-name { font: 700 16px/1.15 var(--r-display); text-transform: uppercase; color: var(--r-gold-hi); }
+@media (max-width: 560px) {
+  .gp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gp-calendar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .gp-round { padding: 8px; } .gp-round-name { font-size: 14px; }
+  .gp-cornerlist { columns: 1; }
+}

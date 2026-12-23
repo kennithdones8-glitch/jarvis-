@@ -1577,7 +1577,9 @@ class Dashboard:
                         "/static/avatar3d-transform.js", "/static/chess.js", "/static/chess-worker.js",
                         "/static/games.js", "/static/games-worker.js", "/static/knowledge.js", "/static/lab.js", "/static/racer.js", "/static/racer.css",
                         "/static/racer-data.js", "/static/racer-career.js", "/static/racer-audio.js", "/static/racer-ui.js",
-                        "/static/racer-render.js", "/static/racer-modes.js"):
+                        "/static/racer-render.js", "/static/racer-modes.js", "/static/racer-formula.css",
+                        "/static/racer-formula-tracks.js", "/static/racer-formula-data.js", "/static/racer-formula-career.js", "/static/racer-formula.js", "/static/racer-formula-view.js", "/static/racer-formula-ui.js",
+                        "/static/racer-formula-art.js", "/static/racer-formula-scenery.js", "/static/racer-formula-fx.js", "/static/racer-formula-camera.js", "/static/racer-formula-ground.js", "/static/racer-formula-light.js"):
             ctype = "text/javascript" if url.path.endswith(".js") else "text/css"
             return self._send(h, 200, (STATIC / url.path.rsplit("/", 1)[1]).read_bytes(), f"{ctype}; charset=utf-8")
         if url.path == "/static/vendor/three.module.min.js":  # Three.js r160, served from this Mac (MIT)
