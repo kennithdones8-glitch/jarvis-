@@ -107,3 +107,16 @@ def test_hero_outfits_are_served_only_by_exact_name_and_credited(dash):
     credits = (STATIC / "heroes" / "CREDITS.md").read_text()
     assert "CC0" in credits and "MakeHuman" in credits
     assert "from './modules/outfits.js'" in (STATIC / "paragon3d.js").read_text()
+
+
+def test_arena_assets_are_served_only_by_exact_name(dash):
+    d, *_ = dash
+    folder = STATIC / "assets" / "arena-forge"
+    files = sorted(p.name for p in folder.iterdir() if p.suffix in (".webp", ".glb"))
+    assert files and "CC0" in (folder / "CREDITS.md").read_text()
+    for name in files:
+        assert call(d, f"/static/assets/arena-forge/{name}")[0] == 200
+        assert call(d, f"/static/assets/arena-forge/{name}", cookie=False)[0] == 401
+    for bad in ("/static/assets/arena-forge/CREDITS.md", "/static/assets/arena-forge/../../app.py",
+                "/static/assets/arena-forge/x.png", "/static/assets/other/pipes.glb"):
+        assert call(d, bad)[0] == 404

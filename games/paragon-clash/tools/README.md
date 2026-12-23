@@ -17,3 +17,12 @@ Builds the 3D hero outfits served from `src/jarvis/server/static/heroes/`, fully
 2. Create a Python venv with `bpy`, `numpy` and `pillow` (`pip install bpy numpy pillow`).
 3. `python build_heroes.py <folder with base.obj, default.mhskel, default_weights.mhw> <assets folder> <output folder> [hero ids]`
 4. Copy the output to the game's `heroes/` folder and run `tests/test_paragon.py`.
+
+## Orbital Forge arena textures and models (`forge/`)
+
+* `phget.py`: lists a Poly Haven asset's downloadable files (CC0).
+* `mats.py`: resizes, tints and channel-packs CC0 scans (ambientCG, Poly Haven) into colour / normal / ARM WebP maps.
+* `floor_atlas.py`: composites the deck atlas (plates, diamond-plate rows, hazard band, stencils, emblem).
+* `export_glb.py` (Blender `bpy`): decimates the Poly Haven pipe and power-box models and exports GLB with WebP textures.
+
+Output goes to `src/jarvis/server/static/assets/arena-forge/`; its `CREDITS.md` lists every source, author and licence.
