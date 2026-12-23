@@ -35,6 +35,25 @@
   an older Intel Mac. It recommends the richest level that stays smooth (40 ms a frame or less); nothing changes
   unless you press Use, and your setting is restored after the check. Auto still adjusts on its own.
 
+### Games: Kerbside Grand Prix, the Grand Prix Series
+
+- **A new mode: an open-wheel championship** (all original: invented series, teams, drivers and circuits). You run
+  your own team and drive for it: 8 teams, 16 cars, 8 rounds on 8 new circuits, practice, qualifying, a sprint on
+  rounds 3 and 6, and the race; races of 5, 10 or 20 laps.
+- **Race rules:** soft/medium/hard tyres plus intermediates and wets (two dry compounds in a dry race), a real pit
+  lane with a limiter and team boxes, ERS, an overtake boost within 1 s at detection points, safety car and virtual
+  safety car, yellow and blue flags, track-limit and collision penalties, front-wing damage, rain arriving or
+  drying mid-race, team radio, car setup per track, and AI strategies.
+- **Team boss:** car development under a budget cap, a driver market (hire, buy out, release, extend), sponsors with
+  goals, your teammate's strategy and team orders, seasons with driver ageing, retirements and juniors.
+- **The look:** a tilted chase camera with a sky and horizon, detailed single-seaters (tyre compounds, the boost
+  flap, wing damage), Grand Prix venues (pit buildings and garages, start gantry, grandstands, tyre walls, run-off),
+  rain spray, sparks, lock-ups, marbles and a broadcast-style timing tower.
+- **Driving for everyone:** surfaces that match the art, solid barriers, slipstream, a driving line, launches,
+  tilt steering, control settings, smarter AI slipstream attacks and class balance (from the rounds before).
+- Not yet: played on a real phone. In the CPU-only test browser a 16-car night race in the rain runs at about 20–25
+  fps on Medium against about 40 for the old worst case; phones with a GPU should do better, but it isn't measured.
+
 ### Games: Kerbside Grand Prix, quality overhaul
 
 - **Graphics you see while racing.** Thirteen car bodies drawn from their own outlines (kei car to pickup truck),

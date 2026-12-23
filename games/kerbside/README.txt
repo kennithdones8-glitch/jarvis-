@@ -33,6 +33,11 @@ WHAT'S IN IT
                 drag (launch on the revs, shift near the top), touge (pull 66 m clear and it's over),
                 endurance (tyres wear; stop in the pit box), delivery (checkpoints against the clock,
                 mind the cargo) and team races. Some events are class-restricted.
+  Grand Prix Series  An open-wheel championship (all invented): run your own team and drive for it.
+                8 rounds on 8 new circuits with practice, qualifying, sprints and races; tyre strategy and
+                pit stops, ERS (hold E / ERS), the overtake boost (Space / NOS), BOX (B / BOX) for a stop,
+                safety car, flags, penalties, rain, team radio, car setup, car development, the driver
+                market and sponsors. Seen from a tilted chase camera.
   Police pursuit  Its own mode, apart from the Grand Prix. Get out of sight and stay there; units
                 box you in, ram you from heat 3 and set roadblocks (always with a gap). The Ridge
                 tunnel and the Old Town bridges hide you faster. Escape for the bounty; get busted

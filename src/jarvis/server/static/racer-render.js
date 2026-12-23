@@ -111,6 +111,7 @@
         const [nx, ny] = t.nrm(i), p = t.P[i];
         add({ k: "string", x: p[0], y: p[1], ax: p[0] + nx * (TW / 2 + 40), ay: p[1] + ny * (TW / 2 + 40), bx: p[0] - nx * (TW / 2 + 40), by: p[1] - ny * (TW / 2 + 40), h: 70, r: TW, cols: D.neon });
       }
+      if (t.gp && root.KerbsideFormulaScenery && root.KerbsideFormulaScenery.props) root.KerbsideFormulaScenery.props(t, { add, rand, far, tooClose, TW, SP });   // Grand Prix buildings and stands
       return props;
     }
     // Spectators: packed along the grandstand and behind the tyre walls at the hairpins; they bob, more as cars pass.
@@ -224,14 +225,19 @@
     }
     // Where the road bends: per point, the turn over the next stretch (positive: a left-hander in this frame).
     const bendAt = (t, i) => wrapA(t.ANG[(i + 6) % t.N] - t.ANG[(i - 6 + t.N) % t.N]);
-    function paintWorld(t, tod, wet) {
-      setupCanal(t); setupPond(t);
-      const D = DECOR[t.decor] || DECOR.park, cv = doc.createElement("canvas"); cv.width = t.WW; cv.height = t.WH;
-      const g = cv.getContext("2d"), P = t.P, rand = rng(t.key.length * 97 + 7), sun = SUN[tod] || SUN.day;
-      g.translate(-t.OX, -t.OY);
+    // The static world picture (ground, track, kerbs, run-off, shadows, the Grand Prix scenery), painted into one tile
+    // at a time: g arrives translated so world units are pixels, tile = { x, y, w, h } is the area it covers (world
+    // units). Everything that touches the tile is drawn; the random layout comes from a fresh seeded rng consumed in
+    // the same order for every tile (nothing here branches on the tile), so neighbouring tiles join without seams.
+    // The hooks get o.tile to skip far-away work, and must keep consuming o.rand the same way in every tile.
+    function paintWorld(g, t, tod, wet, tile, pats) {
+      const D = DECOR[t.decor] || DECOR.park, P = t.P, rand = rng(t.key.length * 97 + 7), sun = SUN[tod] || SUN.day;
+      const grassTile = pats.grassTile, noiseTile = pats.noiseTile;
       const path = () => { g.beginPath(); P.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
       const offsetPath = (o) => { g.beginPath(); P.forEach((p, i) => { const [nx, ny] = t.nrm(i), x = p[0] + nx * o, y = p[1] + ny * o; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); };
       g.lineJoin = "round"; g.lineCap = "round";
+      // the standard ground: water, run-off, barriers, tarmac, rubber, lines, kerbs, wear, tyre walls, boards, grid
+      const defaultBase = () => {
       if (D.sea) {
         g.fillStyle = D.sea; g.fillRect(t.OX, t.OY, t.WW, t.WH);
         path(); g.strokeStyle = "#2c86b5"; g.lineWidth = TW + 420; g.stroke();          // shallows
@@ -362,18 +368,27 @@
         g.beginPath(); g.moveTo(28, -16); g.lineTo(28, 16); g.moveTo(28, -16); g.lineTo(10, -16); g.moveTo(28, 16); g.lineTo(10, 16); g.stroke(); g.restore();
       }
       for (const [x, y] of lampsOf(t)) { g.fillStyle = "#2b2d31"; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+      };
+      // a Grand Prix circuit may paint its own, more realistic ground, run-off, tarmac and kerbs (paintBase returns true)
+      const FG = t.gp && root.KerbsideFormulaGround;
+      if (!(FG && FG.paintBase && FG.paintBase(g, t, { tod, wet, sun, rand, path, offsetPath, TW, SP, D, noiseTile, grassTile, lampsOf, tile }))) defaultBase();
       // ground shadows of every tall object, cast by the sun for this time of day (long at dusk and dawn)
       g.fillStyle = tod === "night" ? "rgba(0,0,0,0.16)" : "rgba(10,20,40,0.26)";
       for (const p of t.props) {
         if (p.k === "string" || p.k === "boat") continue;
         const sx = sun[0] * p.h * 0.5, sy = sun[1] * p.h * 0.5;
+        if (tile) {   // nothing of this shadow falls in the tile: skip it (the same pixels, far less work)
+          const R = (p.k === "box" ? Math.hypot(p.w, p.d) / 2 : (p.r || 0) * 1.05) + Math.hypot(sx, sy) + 2;
+          if (p.x + R < tile.x || p.x - R > tile.x + tile.w || p.y + R < tile.y || p.y - R > tile.y + tile.h) continue;
+        }
         if (p.k === "box") {
           const pts = boxBase(p), hull = pts.concat(pts.map(([x, y]) => [x + sx, y + sy]));
           hull.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
           g.beginPath(); convex(hull).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill();
         } else { g.beginPath(); g.ellipse(p.x + sx * 0.6, p.y + sy * 0.6, p.r * 1.05, p.r * 0.9, 0, 0, 7); g.fill(); }
       }
-      return cv;
+      // a Grand Prix circuit paints its own furniture into the picture (pit building, run-off, grid boxes, tyre walls)
+      if (t.gp && root.KerbsideFormulaScenery) root.KerbsideFormulaScenery.paintWorld(g, t, { tod, wet, sun, rand, path, offsetPath, TW, SP, D, tile });
     }
     function boxBase(p) {
       const c = Math.cos(p.a), s = Math.sin(p.a), hw = p.w / 2, hd = p.d / 2;
@@ -840,6 +855,7 @@
       return cv;
     }
     function drawCar(ctx, c, o = {}) {
+      if (c.shape === "formula" && root.KerbsideFormulaArt) return root.KerbsideFormulaArt.drawCar(ctx, c, o, { G, glowSprite });   // a Grand Prix single-seater
       const L = c.look || {}, shape = BODY[c.shape] ? c.shape : "open", B = bodyFor(shape, c.art), wide = L.body === "wide" ? 1.6 : 0;
       const wcol = (root.KerbsideData && root.KerbsideData.LOOKS.wheels[L.wheels] || {}).color || "#8a8e94";
       const sp = sprite(shape, L, c.color, c.num, c.art), [rear, nose] = endsOf(B);
@@ -875,7 +891,7 @@
       if (o.lights && B.head) { ctx.save(); lampLive(ctx, B.head, (root.KerbsideData && root.KerbsideData.LOOKS.lights[L.lights] || {}).color || "#fff6d6"); ctx.restore(); }
       // indicators: an AI driver signals the side it's moving to when it sets up a pass
       if (c.side && G && (G.race.simT * 3 | 0) % 2 === 0) { const y = c.side > 0 ? 9.5 : -12; ctx.fillStyle = "#ffb020"; ctx.fillRect(nose - 4, y, 2.4, 2.5); ctx.fillRect(rear + 1, y, 2.4, 2.5); }
-      if (c.police) {   // light bar: red and blue, alternating, with a chrome housing
+      if (c.police && !c.sc) {   // light bar: red and blue (the Grand Prix safety car has its own amber lights), alternating, with a chrome housing
         const ph2 = ((G ? G.race.simT : 0) * 8 | 0) % 2, bx = B.glass.rf !== undefined ? (B.glass.rf + B.glass.rr) / 2 : -3;
         ctx.fillStyle = "#1a1a1a"; rr(ctx, bx - 2, -7.2, 4, 14.4, 1); ctx.fill();
         ctx.fillStyle = ph2 ? "#ff2a3a" : "#5a1010"; ctx.fillRect(bx - 1.4, -6.6, 2.8, 6); ctx.fillStyle = ph2 ? "#103060" : "#2a6aff"; ctx.fillRect(bx - 1.4, 0.6, 2.8, 6);
@@ -1047,13 +1063,167 @@
       G.meterKey = "";
       G.ui.stage.classList.toggle("racing", !!show);
     }
+    // ---------------------------------------------------------------- World tiles
+    // The world picture is cut into square tiles (1024 px on phones and Low, 2048 px otherwise, each with a 2 px gutter
+    // of the neighbours' picture so the edges blend when drawn turned and scaled), painted when they come near the view
+    // and kept in a least-recently-drawn cache under a pixel budget, so circuits of any size fit a phone's canvas
+    // limits. Tiles ahead of the camera are painted a quarter at a time (a few milliseconds a frame) so the frame rate
+    // holds; a tile needed on screen before it is ready is painted whole (two a frame at most; any others show a cheap
+    // stand-in, the ground colour and the road, for a moment), and a jump (a new race, a replay seek) paints the whole
+    // view at once. Skid marks are kept as a list and laid into every tile they touch, now and whenever it's repainted.
+    const TILE_GUT = 2, SKID_CAP = 120000, TILE_MS = 5;
+    function worldTiles(t, tod, wet) {
+      const small = coarse() || (G.q && G.q.level === 0), S = (small ? 1024 : 2048) - 2 * TILE_GUT;
+      const memo = (f) => { const m = new Map(); return (...a) => { const k = a.join("|"); if (!m.has(k)) m.set(k, f(...a)); return m.get(k); }; };
+      const road = new Path2D(); t.P.forEach(([x, y], i) => (i ? road.lineTo(x, y) : road.moveTo(x, y))); road.closePath();
+      return { t, tod, wet, S, cols: Math.ceil(t.WW / S), rows: Math.ceil(t.WH / S), tiles: new Map(), pending: null, px: 0, cap: small ? 26e6 : 72e6,
+        frame: 0, mid: null, pats: { noiseTile: memo(noiseTile), grassTile: memo(grassTile) }, road,
+        skid: new Float32Array(SKID_CAP * 2), nSkid: 0, stats: { built: 0, evicted: 0, fallback: 0, maxPx: 0, maxTiles: 0, buildMs: 0, worstMs: 0, partMs: 0, parts: 0, worstPartMs: 0, whole: 0 } };
+    }
+    function tileRect(Wd, i, j) {   // canvas pixels of the full world picture (origin at t.OX, t.OY)
+      const x0 = i * Wd.S, y0 = j * Wd.S;
+      return { x0, y0, w: Math.min(Wd.S, Wd.t.WW - x0), h: Math.min(Wd.S, Wd.t.WH - y0) };
+    }
+    // A blank tile and its four quarters (canvas pixels), to be painted one by one.
+    function newTile(Wd, i, j) {
+      const r = tileRect(Wd, i, j), gu = TILE_GUT, cv = doc.createElement("canvas"); cv.width = r.w + 2 * gu; cv.height = r.h + 2 * gu;
+      const hw = Math.ceil(cv.width / 2), hh = Math.ceil(cv.height / 2);
+      const parts = [[0, 0, hw, hh], [hw, 0, cv.width - hw, hh], [0, hh, hw, cv.height - hh], [hw, hh, cv.width - hw, cv.height - hh]];
+      const tile = { i, j, key: j * Wd.cols + i, cv, g: cv.getContext("2d"), r, px: cv.width * cv.height, used: Wd.frame, parts, ms: 0 };
+      Wd.px += tile.px;
+      return tile;
+    }
+    // Paint the next quarter of a tile (all of them with whole): clipped to the quarter and to the whole picture's edges.
+    function paintPart(Wd, tile, whole) {
+      const t0 = root.performance.now(), t = Wd.t, gu = TILE_GUT, g = tile.g, ox = t.OX + tile.r.x0 - gu, oy = t.OY + tile.r.y0 - gu;
+      const [px, py, pw, ph] = whole ? [0, 0, tile.cv.width, tile.cv.height] : tile.parts[0];
+      if (whole) tile.parts.length = 0; else tile.parts.shift();
+      g.save(); g.translate(-ox, -oy);
+      g.beginPath(); g.rect(ox + px, oy + py, pw, ph); g.clip();
+      g.beginPath(); g.rect(t.OX, t.OY, t.WW, t.WH); g.clip();
+      paintWorld(g, t, Wd.tod, Wd.wet, { x: ox + px, y: oy + py, w: pw, h: ph }, Wd.pats);
+      g.restore();
+      const ms = root.performance.now() - t0, st = Wd.stats; tile.ms += ms;
+      if (!whole) { st.parts++; st.partMs += ms; st.worstPartMs = Math.max(st.worstPartMs, ms); }
+      if (!tile.parts.length) {   // done: lay in the skid marks and put it in the cache
+        skidsInto(Wd, tile, 0, Wd.nSkid);
+        Wd.tiles.set(tile.key, tile); if (Wd.pending === tile) Wd.pending = null;
+        st.built++; st.buildMs += tile.ms; st.worstMs = Math.max(st.worstMs, tile.ms);
+      }
+      return tile;
+    }
+    function buildTile(Wd, i, j) {   // a whole tile now (it may already be part-painted)
+      const p = Wd.pending, tile = p && p.i === i && p.j === j ? p : newTile(Wd, i, j);
+      if (tile.parts.length < 4) while (tile.parts.length) paintPart(Wd, tile, false);
+      else { Wd.stats.whole++; paintPart(Wd, tile, true); }
+      return tile;
+    }
+    function dropTile(Wd, key) {
+      const tile = Wd.tiles.get(key); if (!tile) return;
+      Wd.tiles.delete(key); Wd.px -= tile.px; Wd.stats.evicted++;
+      tile.cv.width = tile.cv.height = 0;   // hand the memory back now (Safari keeps it otherwise)
+    }
+    function dropWorld(Wd) {
+      if (!Wd || !Wd.tiles) return;
+      for (const k of [...Wd.tiles.keys()]) dropTile(Wd, k);
+      if (Wd.pending) { Wd.pending.cv.width = Wd.pending.cv.height = 0; Wd.pending = null; }
+    }
+    // skid marks n0..n1 (4 px squares, top-left in world-picture pixels) into one tile
+    function skidsInto(Wd, tile, n0, n1) {
+      const { x0, y0, w, h } = tile.r, gu = TILE_GUT, g = tile.g, a = Wd.skid, lo = Math.max(n0, n1 - SKID_CAP);
+      g.setTransform(1, 0, 0, 1, gu - x0, gu - y0); g.fillStyle = "rgba(18,18,20,0.11)";
+      for (let n = lo; n < n1; n++) {
+        const k = (n % SKID_CAP) * 2, x = a[k], y = a[k + 1];
+        if (x + 4 > x0 - gu && x < x0 + w + gu && y + 4 > y0 - gu && y < y0 + h + gu) g.fillRect(x, y, 4, 4);
+      }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    function addSkid(Wd, x, y) {   // one 4 px square of rubber at world-picture pixel (x, y)
+      const k = (Wd.nSkid % SKID_CAP) * 2; Wd.skid[k] = x; Wd.skid[k + 1] = y; Wd.nSkid++;
+      const i0 = Math.floor((x - TILE_GUT) / Wd.S), i1 = Math.floor((x + 4 + TILE_GUT) / Wd.S), j0 = Math.floor((y - TILE_GUT) / Wd.S), j1 = Math.floor((y + 4 + TILE_GUT) / Wd.S);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const tile = i >= 0 && j >= 0 && i < Wd.cols && j < Wd.rows && Wd.tiles.get(j * Wd.cols + i);
+        if (tile) skidsInto(Wd, tile, Wd.nSkid - 1, Wd.nSkid);
+      }
+    }
+    // The tiles under a quad in world units ([x, y] × 4, in order round the edge), grown by a margin: [i, j, cx, cy].
+    function tilesIn(Wd, q, grow) {
+      const t = Wd.t, out = [], S = Wd.S;
+      let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
+      for (const [x, y] of q) { ax = Math.min(ax, x); ay = Math.min(ay, y); bx = Math.max(bx, x); by = Math.max(by, y); }
+      const i0 = Math.max(0, Math.floor((ax - t.OX - grow) / S)), i1 = Math.min(Wd.cols - 1, Math.floor((bx - t.OX + grow) / S));
+      const j0 = Math.max(0, Math.floor((ay - t.OY - grow) / S)), j1 = Math.min(Wd.rows - 1, Math.floor((by - t.OY + grow) / S));
+      // the quad's own two axes (a separating-axis test; the box axes are covered by the bounds above)
+      const axes = [];
+      for (let e = 0; e < 2; e++) {
+        const [px, py] = q[e], [qx, qy] = q[e + 1], len = Math.hypot(qx - px, qy - py) || 1, nx = -(qy - py) / len, ny = (qx - px) / len;
+        let lo = Infinity, hi = -Infinity; for (const [x, y] of q) { const d = x * nx + y * ny; lo = Math.min(lo, d); hi = Math.max(hi, d); }
+        axes.push([nx, ny, lo - grow, hi + grow]);
+      }
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = t.OX + i * S, y = t.OY + j * S, w = Math.min(S, t.WW - i * S), h = Math.min(S, t.WH - j * S);
+        const hit = axes.every(([nx, ny, lo, hi]) => { const c = (x + w / 2) * nx + (y + h / 2) * ny, e = (Math.abs(nx) * w + Math.abs(ny) * h) / 2; return c + e >= lo && c - e <= hi; });
+        if (hit) out.push([i, j, x + w / 2, y + h / 2]);
+      }
+      return out;
+    }
+    // Draw the world picture for this frame (ctx in world units) and keep the cache warm. view: the canvas corners in
+    // world units; ahead: how far the camera will travel in a second or so (world units).
+    function drawWorld(ctx, Wd, view, ahead, D) {
+      const t = Wd.t, f = ++Wd.frame, gu = TILE_GUT, need = tilesIn(Wd, view, 24), st = Wd.stats;
+      const mid = view.reduce((a, [x, y]) => [a[0] + x / 4, a[1] + y / 4], [0, 0]);
+      const jump = !Wd.mid || Math.hypot(mid[0] - Wd.mid[0], mid[1] - Wd.mid[1]) > Wd.S * 0.4; Wd.mid = mid;
+      const missing = need.filter(([i, j]) => !Wd.tiles.has(j * Wd.cols + i));
+      missing.sort((a, b) => Math.hypot(a[2] - mid[0], a[3] - mid[1]) - Math.hypot(b[2] - mid[0], b[3] - mid[1]));
+      const now = jump ? missing.length : Math.min(2, missing.length);
+      for (let k = 0; k < now; k++) buildTile(Wd, missing[k][0], missing[k][1]);
+      for (const [i, j] of need) {
+        const tile = Wd.tiles.get(j * Wd.cols + i);
+        if (tile) { tile.used = f; ctx.drawImage(tile.cv, t.OX + tile.r.x0 - gu, t.OY + tile.r.y0 - gu); continue; }
+        st.fallback++;   // not painted yet: the ground colour and the road, clipped to the tile
+        const r = tileRect(Wd, i, j);
+        ctx.save(); ctx.beginPath(); ctx.rect(t.OX + r.x0, t.OY + r.y0, r.w, r.h); ctx.clip();
+        ctx.fillStyle = D.sea || D.ground; ctx.fillRect(t.OX + r.x0, t.OY + r.y0, r.w, r.h);
+        ctx.lineJoin = ctx.lineCap = "round";
+        if (D.sea) { ctx.strokeStyle = D.ground; ctx.lineWidth = TW + 290; ctx.stroke(Wd.road); }
+        ctx.strokeStyle = "#8f9089"; ctx.lineWidth = TW + 34; ctx.stroke(Wd.road);
+        ctx.strokeStyle = Wd.wet ? "#373c44" : "#43484f"; ctx.lineWidth = TW; ctx.stroke(Wd.road);
+        ctx.restore();
+      }
+      // the next tile ahead (or round the view) a quarter at a time, while the budget lasts; nothing when tiles were
+      // just painted whole this frame
+      if (!now) {
+        if (!Wd.pending) {
+          const near = tilesIn(Wd, view.map(([x, y]) => [x + ahead[0], y + ahead[1]]), Wd.S * 0.5).concat(tilesIn(Wd, view, Wd.S * 0.35));
+          let best = null, bd = Infinity;
+          for (const [i, j, x, y] of near) {
+            if (Wd.tiles.has(j * Wd.cols + i)) continue;
+            const d = Math.hypot(x - mid[0] - ahead[0], y - mid[1] - ahead[1]); if (d < bd) { bd = d; best = [i, j]; }
+          }
+          // room for it: let go of the oldest tiles off screen first
+          if (best) {
+            const size = (Wd.S + 2 * gu) ** 2;
+            if (Wd.px + size > Wd.cap) for (const [k] of [...Wd.tiles.entries()].filter(([, v]) => v.used < f).sort((a, b) => a[1].used - b[1].used)) { if (Wd.px + size <= Wd.cap) break; dropTile(Wd, k); }
+            if (Wd.px + size <= Wd.cap) Wd.pending = newTile(Wd, best[0], best[1]);
+          }
+        }
+        const t0 = root.performance.now();
+        while (Wd.pending && root.performance.now() - t0 < TILE_MS) paintPart(Wd, Wd.pending, false).used = f;
+      }
+      // over budget: let go of the tiles drawn longest ago (never the ones on screen now)
+      if (Wd.px > Wd.cap) {
+        const old = [...Wd.tiles.entries()].filter(([, v]) => v.used < f).sort((a, b) => a[1].used - b[1].used);
+        for (const [k] of old) { if (Wd.px <= Wd.cap) break; dropTile(Wd, k); }
+      }
+      st.maxPx = Math.max(st.maxPx, Wd.px); st.maxTiles = Math.max(st.maxTiles, Wd.tiles.size + (Wd.pending ? 1 : 0));
+    }
     function loadWorld(trackKey, tod, weather) {
       const t = track(trackKey); setupCanal(t); setupPond(t);
       if (!t.props) t.props = makeProps(t);
       const key = t.key + tod + weather;
       if (!G.world || G.world.key !== key) {
-        G.world = { key, t, props: t.props, cv: paintWorld(t, tod, weather === "rain"), crowd: t.crowd || (t.crowd = makeCrowd(t)), traffic: makeTraffic(t) };
-        G.world.ctx = G.world.cv.getContext("2d");
+        if (G.world) dropWorld(G.world.tiles);
+        G.world = { key, t, props: t.props, tiles: worldTiles(t, tod, weather === "rain"), crowd: t.crowd || (t.crowd = makeCrowd(t)), traffic: makeTraffic(t) };
       }
       part.n = 0;
     }
@@ -1062,13 +1232,14 @@
       G.cfg = cfg; G.hooks = hooks; G.st = 0; G.steerAxis = undefined;
       G.race = newRace({ ...cfg, seed: cfg.seed || (Date.now() & 0xffff) + 1 });
       loadWorld(G.race.track, G.race.tod, G.race.weather);
-      G.mode = "race"; G.paused = false; G.ui.overlay.hidden = true; G.ui.lights.hidden = false; G.rowKey = ""; G.rowT = 0;
+      G.mode = "race"; G.paused = false; G.ui.overlay.hidden = true; G.ui.lights.hidden = G.race.state !== "lights";   // timed sessions start without lights G.rowKey = ""; G.rowT = 0;
       G.finishT = -1; G.timeScale = 1; G.shake = 0; G.bannerT = 0; G.keys = {}; G.flash = 0; G.punch = 0; G.wasBoost = false;
       G.rec = { start: null, next: 0, frames: [], meta: {}, marks: [] }; G.rp = null; G.ph = null; replayBar(false); photoBar(false); G.ui.cv.style.filter = "";
       snapCamera();
       setHud(true);
       G.ui.stage.focus({ preventScroll: true });
-      status(`${G.race.trk.name}${cfg.title ? " · " + cfg.title : ""}: wait for the lights.`);
+      const where = cfg.title && cfg.title.includes(G.race.trk.name) ? cfg.title : G.race.trk.name + (cfg.title ? " · " + cfg.title : "");   // no track name twice
+      status(`${where}: ${G.race.state === "lights" ? "wait for the lights." : "the session is live, out you go."}`);
       if (G.audio) { G.audio.raceStart(); if (G.audio.voice) G.audio.voice(G.race.cars[0].shape, G.race.cars[0].voice); if (G.audio.music) G.audio.music(G.race.mode === "pursuit" ? "pursuit" : "race", 1); }
     }
     function snapCamera() { const me = G.race.cars[0]; G.cam.x = me.x; G.cam.y = me.y; G.cam.vx = G.cam.vy = 0; G.cam.rot = G.chase ? -me.a - Math.PI / 2 : 0; G.cam.z = 0; }
@@ -1125,6 +1296,7 @@
       for (const e of r.events.splice(0)) {
         if (G.mode !== "race") continue;
         if (G.hooks.event) G.hooks.event(e);
+        if (r.mode === "formula" && root.KerbsideFormulaView) root.KerbsideFormulaView.event(e, { race: r, banner, status, ann, G });
         if (e.type === "go") { G.ui.lights.hidden = true; banner("Go!", 900); status(r.laps > 99 ? "Lights out, go!" : `Lap 1 of ${r.laps}: lights out, go!`); if (G.audio) G.audio.go(); if (r.mode !== "timetrial" && r.mode !== "pursuit") ann(r.mode === "drag" ? "Go!" : "Lights out, and away they go!", 2); }
         else if (e.type === "lap") {
           const best = G.cfg.best;
@@ -1161,7 +1333,7 @@
       }
       for (const [x, y, a] of r.skids.splice(0)) {
         const bx = x - Math.cos(a) * 14 - r.trk.OX, by = y - Math.sin(a) * 14 - r.trk.OY, sx = -Math.sin(a) * 9, sy = Math.cos(a) * 9;
-        G.world.ctx.fillStyle = "rgba(18,18,20,0.11)"; G.world.ctx.fillRect(bx + sx - 2, by + sy - 2, 4, 4); G.world.ctx.fillRect(bx - sx - 2, by - sy - 2, 4, 4);
+        addSkid(G.world.tiles, bx + sx - 2, by + sy - 2); addSkid(G.world.tiles, bx - sx - 2, by - sy - 2);
       }
       for (const im of r.impacts.splice(0)) {
         if (G.mode !== "race") continue;
@@ -1302,18 +1474,27 @@
     // ---------------------------------------------------------------- Render
     function render(dt) {
       const { ui } = G, race = G.race, t = race.trk, me = race.cars[0], D = DECOR[t.decor] || DECOR.park, q = G.q;
-      const W = ui.stage.clientWidth, H = ui.stage.clientHeight, dpr = Math.min(q.dpr, root.devicePixelRatio || 1);
+      const W = ui.stage.clientWidth, H = ui.stage.clientHeight;
       if (!W || !H) return;
-      if (ui.cv.width !== Math.round(W * dpr) || ui.cv.height !== Math.round(H * dpr)) { ui.cv.width = Math.round(W * dpr); ui.cv.height = Math.round(H * dpr); }
       const ctx = ui.ctx, focus = G.mode === "menu" ? race.cars[G.attract.car % race.cars.length] : G.mode === "podium" && G.podium ? G.podium[0].c : G.mode === "replay" && G.rp ? focusCar() : me;
-      const cam = camera(dt, W, H, focus), { cx, cy, z, rot, eyeX, eyeY } = cam, cr = Math.cos(rot), sr = Math.sin(rot);
+      const cam = camera(dt, W, H, focus);
+      // the Grand Prix tilted chase camera may move the eye, zoom and reach, and tilts the canvas itself (and resets it
+      // when it isn't a Grand Prix race); cam.res asks for more pixels where the tilt magnifies the picture
+      if (root.KerbsideFormulaCamera) root.KerbsideFormulaCamera.apply(cam, { W, H, dt, focus, ui, G, active: race.mode === "formula" && (G.mode === "race" || G.mode === "replay") });
+      const dpr = Math.min(q.dpr * (cam.res || 1), root.devicePixelRatio || 1);   // never more than the screen has
+      if (ui.cv.width !== Math.round(W * dpr) || ui.cv.height !== Math.round(H * dpr)) { ui.cv.width = Math.round(W * dpr); ui.cv.height = Math.round(H * dpr); }
+      const { cx, cy, z, rot, eyeX, eyeY } = cam, cr = Math.cos(rot), sr = Math.sin(rot);
       const toScreen = (x, y) => { const dx = x - cx, dy = y - cy; return [eyeX + (dx * cr - dy * sr) * z, eyeY + (dx * sr + dy * cr) * z]; };
       const world = () => ctx.setTransform(dpr * z * cr, dpr * z * sr, -dpr * z * sr, dpr * z * cr, dpr * (eyeX - z * (cr * cx - sr * cy)), dpr * (eyeY - z * (sr * cx + cr * cy)));
       const tod = race.tod, night = tod === "night", dusk = tod === "dusk", lightsOn = night || dusk || tod === "dawn" || race.fogness > 0.3 || race.wetness > 0.6;
-      const radius = Math.hypot(W, H) / z * 0.62, time = race.simT;
+      const radius = Math.hypot(W, H) / z * 0.62 * (cam.reach || 1), time = race.simT;
       world();
       ctx.fillStyle = D.sea || D.ground; ctx.fillRect(cx - radius * 1.6, cy - radius * 1.6, radius * 3.2, radius * 3.2);
-      ctx.drawImage(G.world.cv, t.OX, t.OY);
+      {   // the world picture, tile by tile: the canvas corners in world units, and where the camera is heading
+        const corner = (sx, sy) => { const dx = (sx - eyeX) / z, dy = (sy - eyeY) / z; return [cx + dx * cr + dy * sr, cy - dx * sr + dy * cr]; };
+        const lead = G.mode === "race" || G.mode === "replay" ? 1.2 : 2;
+        drawWorld(ctx, G.world.tiles, [corner(0, 0), corner(W, 0), corner(W, H), corner(0, H)], [(G.cam.vx || 0) * lead, (G.cam.vy || 0) * lead], D);
+      }
       // living water: glints drifting on the sea, the pond and the canal
       if (q.level > 0 && (D.sea || t.pond || t.canal)) {
         ctx.strokeStyle = night ? "rgba(140,180,255,0.18)" : "rgba(255,255,255,0.22)"; ctx.lineWidth = 2; ctx.beginPath();
@@ -1335,12 +1516,15 @@
         for (const c of race.cars) {
           if (c.hidden || c.out || Math.abs(c.x - cx) > radius || Math.abs(c.y - cy) > radius) continue;
           ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); ctx.globalAlpha = wa;
-          if (lightsOn) ctx.drawImage(glowSprite("#fff4d455"), 18, -14, 90, 28);
+          if (lightsOn && c.shape !== "formula") ctx.drawImage(glowSprite("#fff4d455"), 18, -14, 90, 28);   // single-seaters have no headlamps
           ctx.drawImage(glowSprite(c.brakeOn ? "#ff303077" : "#ff303033"), -70, -11, 52, 22);
           ctx.restore();
         }
         ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
       }
+      const FS = race.trk.gp && root.KerbsideFormulaScenery, FX = race.mode === "formula" && root.KerbsideFormulaFX, layer = { time, night, dusk, tod, q, cx, cy, radius, G, z };
+      if (FS && FS.drawLive) FS.drawLive(ctx, race, { ...layer, layer: "ground" });
+      if (FX) FX.draw(ctx, race, { ...layer, layer: "ground" });
       drawParticles(ctx, false, night);
       drawCrowd(ctx, cx, cy, radius, time, night ? 0.55 : dusk ? 0.85 : 1);
       drawAmbient(ctx, dt, cx, cy, radius, lightsOn, time);
@@ -1353,6 +1537,8 @@
       if (q.trails) drawTrails(ctx);
       if (G.mode === "race" || G.mode === "replay") drawModeMarks(ctx, race, time);
       if (G.mode === "race" && G.settings.line && race.state !== "done") drawLine(ctx, race, me);
+      const FV = root.KerbsideFormulaView;   // the Grand Prix Series draws its own track furniture (pit lane, boost zones, safety car lights)
+      if (FV && race.mode === "formula" && (G.mode === "race" || G.mode === "replay")) FV.drawWorld(ctx, race, { time, G, me });
       if (G.mode === "race" && (me.draft || 0) > 0.25 && !G.reduce) drawDraft(ctx, me, time);
       const gp = G.mode === "race" && G.cfg.ghostOn !== false ? ghostPose(race) : null;
       if (gp) drawCar(ctx, { x: gp[0], y: gp[1], a: gp[2], color: me.color, look: me.look, shape: me.shape }, { ghost: true });
@@ -1367,6 +1553,8 @@
         drawCar(ctx, { ...c, x, y }, { lights: lightsOn });
       }
       drawParticles(ctx, true, night);
+      if (FS && FS.drawLive) FS.drawLive(ctx, race, { ...layer, layer: "above" });
+      if (FX) FX.draw(ctx, race, { ...layer, layer: "above" });
       // cloud shadows drifting over everything (by day)
       if (q.clouds && !night && race.fogness < 0.5) {
         ctx.fillStyle = "rgba(10,20,40,0.10)";
@@ -1396,6 +1584,7 @@
           if (glow) for (const [x, y, r] of glow) if (r > 40) { const [sx, sy] = toScreen(x, y); hole(sx * ls, sy * ls, r * 1.4 * z * ls, 0.45); }
           for (const c of race.cars) {
             if (c.out) continue;
+            if (c.shape === "formula") { const [sx, sy] = toScreen(c.x, c.y); hole(sx * ls, sy * ls, 46 * z * ls, 0.55); continue; }   // no headlamps: just enough light to see the car
             const [sx, sy] = toScreen(c.x + Math.cos(c.a) * 20, c.y + Math.sin(c.a) * 20), len = 250 * z * ls;
             l.save(); l.translate(sx * ls, sy * ls); l.rotate(c.a + rot);
             const g = l.createLinearGradient(0, 0, len, 0); g.addColorStop(0, "rgba(0,0,0,0.95)"); g.addColorStop(1, "rgba(0,0,0,0)");
@@ -1447,6 +1636,8 @@
       }
       if (G.mode === "race" && focus.boost && q.level > 0 && !G.reduce) { const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7); g.addColorStop(0, "rgba(255,180,60,0)"); g.addColorStop(1, "rgba(255,130,40,0.2)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
       if (G.edge > 0) { G.edge = Math.max(0, G.edge - dt * 2.2); ctx.strokeStyle = `rgba(246,214,140,${(0.55 * G.edge).toFixed(3)})`; ctx.lineWidth = 10; ctx.strokeRect(5, 5, W - 10, H - 10); }
+      // the Grand Prix Series' lighting and colour pass over the finished frame (screen space: ctx is at dpr scale)
+      if (race.mode === "formula" && root.KerbsideFormulaLight) root.KerbsideFormulaLight.post(ctx, race, { W, H, dpr, toScreen, world, cam, z, rot, cx, cy, time, tod, night, dusk, q, G, focus, lightsOn });
       // vignette and cinematic bars
       if (!G.vig || G.vig.w !== W || G.vig.h !== H) {   // the vignette is drawn once per stage size
         const v = doc.createElement("canvas"); v.width = Math.ceil(W / 2); v.height = Math.ceil(H / 2); const vg = v.getContext("2d"), g = vg.createRadialGradient(v.width / 2, v.height / 2, Math.min(v.width, v.height) * 0.45, v.width / 2, v.height / 2, Math.hypot(v.width, v.height) * 0.62);
@@ -1500,6 +1691,7 @@
     }
     function modeHud(race, me) {
       const ui = G.ui, R2 = root.JarvisRacer;
+      if (race.mode === "formula" && root.KerbsideFormulaView) { ui.modebox.hidden = false; return root.KerbsideFormulaView.hud(race, me, { ui, text, meters, G }); }
       // on the grid (every mode but drag, which has its own): the rev meter for the launch
       const grid = race.state === "lights" && race.mode !== "drag" && race.mode !== "pursuit";
       if (["circuit", "sprint", "rival"].includes(race.mode)) ui.modebox.hidden = !grid;   // these modes have no panel once racing
@@ -1545,7 +1737,7 @@
       m.fillStyle = "#fff"; m.fillRect(mx(t.P[0][0]) - 4, my(t.P[0][1]) - 1.5, 8, 3);
       for (const c of [...race.cars].reverse()) {
         if (c.out) continue;
-        m.fillStyle = c.police ? ((race.simT * 6 | 0) % 2 ? "#ff2a3a" : "#2a6aff") : (c.look && c.look.paint) || c.color;
+        m.fillStyle = c.sc ? "#ffb020" : c.police ? ((race.simT * 6 | 0) % 2 ? "#ff2a3a" : "#2a6aff") : (c.look && c.look.paint) || c.color;
         if (c === me) { m.save(); m.translate(mx(c.x), my(c.y)); m.rotate(c.a); m.beginPath(); m.moveTo(7, 0); m.lineTo(-5, -4.5); m.lineTo(-3, 0); m.lineTo(-5, 4.5); m.closePath(); m.fill(); m.strokeStyle = "#000"; m.lineWidth = 1; m.stroke(); m.restore(); }
         else { m.beginPath(); m.arc(mx(c.x), my(c.y), 3.4, 0, 7); m.fill(); }
       }
@@ -1617,13 +1809,14 @@
       } else if (race.mode === "pursuit") {
         ctx.globalCompositeOperation = "lighter";
         const ph = (time * 8 | 0) % 2;
-        for (const c of race.cars) if (c.police && !c.out) ctx.drawImage(glowSprite(ph ? "#ff2a3a55" : "#2a6aff55"), c.x - 70, c.y - 70, 140, 140);
+        for (const c of race.cars) if (c.police && !c.sc && !c.out) ctx.drawImage(glowSprite(ph ? "#ff2a3a55" : "#2a6aff55"), c.x - 70, c.y - 70, 140, 140);
         ctx.globalCompositeOperation = "source-over";
       }
     }
 
     function effects(dt) {
       const r = G.race;
+      if (r.mode === "formula" && root.KerbsideFormulaFX) root.KerbsideFormulaFX.update(dt, r, { emit, K, G });
       for (const c of r.cars) {
         c.wheelPh = (c.wheelPh || 0) + (c.fwd || 0) * dt * 0.25;
         if (c.out || c.hidden) continue;
@@ -1662,7 +1855,7 @@
       const dt = rdt * G.timeScale;
       if (G.mode === "race" && !G.paused && G.ui.overlay.hidden) {
         G.acc += dt;
-        const k = G.keys, you = { steer: steerInput(rdt), thr: !!k.up || (!!G.settings.autoGas && !k.down), brk: !!k.down, nitro: !!k.nitro, shift: !!k.shift, hb: !!k.hb };
+        const k = G.keys, you = { steer: steerInput(rdt), thr: !!k.up || (!!G.settings.autoGas && !k.down), brk: !!k.down, nitro: !!k.nitro, shift: !!k.shift, hb: !!k.hb, box: !!k.box };
         let n = 0;
         while (G.acc >= 1 / 120 && n++ < 12) { step(G.race, 1 / 120, you); G.acc -= 1 / 120; }
         record(G.race);
@@ -1896,7 +2089,7 @@
         box.append(el("h3", "race-h", s.place === 1 ? "Victory · P1" : `P${s.place} of ${s.of}`), el("p", "race-note", `Race ${fmt(s.total)} · best lap ${fmt(s.best)}`), btn("Race again", () => quick()), btn("Menu", () => { backdrop(saved.track); fallbackCard("start"); }));
       } else {
         const sel = el("select", "race-select"); sel.id = "race-track";
-        for (const [v, tt] of Object.entries(TRACKS)) { const o = el("option", "", tt.name); o.value = v; o.selected = v === saved.track; sel.append(o); }
+        for (const [v, tt] of Object.entries(TRACKS)) { if (tt.gp) continue; const o = el("option", "", tt.name); o.value = v; o.selected = v === saved.track; sel.append(o); }
         sel.addEventListener("change", () => { saved.track = sel.value; fb.set(saved); backdrop(saved.track); });
         box.append(el("h3", "race-h", "Kerbside Grand Prix"), el("label", "race-field", el("span", "race-lbl", "Track"), sel), btn("Start race", () => quick()));
       }
@@ -2000,6 +2193,12 @@
       replay: (onExit) => !!G && replay(onExit), get canReplay() { return !!(G && G.rec && G.rec.frames.length >= 20); },
       // photo mode from the pause menu (or the replay); onExit runs when you leave it
       photo: (onExit) => !!G && photo(onExit),
+      // the world-picture tiles, for tests and tuning: sizes, memory, counters; tile(i, j) paints one (or returns it)
+      get worldTiles() {
+        const Wd = G && G.world && G.world.tiles; if (!Wd) return null;
+        return { S: Wd.S, gut: TILE_GUT, cols: Wd.cols, rows: Wd.rows, px: Wd.px, cap: Wd.cap, count: Wd.tiles.size, skids: Wd.nSkid, ...Wd.stats,
+          pending: !!Wd.pending, tile: (i, j) => (Wd.tiles.get(j * Wd.cols + i) || buildTile(Wd, i, j)).cv };
+      },
       // the menu backdrop's camera holds on one driver's car (a story scene); null lets it wander again
       focus: (id) => { if (!G || G.mode !== "menu" || !G.attract) return false; const i = id ? G.race.cars.findIndex((c) => c.id === id) : -1; G.attract.hold = i >= 0; if (i >= 0) { G.attract.car = i; G.attract.t = 0; } return i >= 0; },
     };

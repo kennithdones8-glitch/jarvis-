@@ -30,6 +30,7 @@
   }
   const RIVAL_KEYS = ["wins", "losses", "races", "close", "passedThem", "passedYou", "contacts", "youHit", "theyHit", "streak"];
   const freshRival = () => ({ ...Object.fromEntries(RIVAL_KEYS.map((k) => [k, 0])), respect: 0, last: null });
+  const formulaCareer = () => { if (typeof module !== "undefined" && module.exports) { try { return require("./racer-formula-career.js"); } catch { return null; } } return root.KerbsideFormulaCareer || null; };
   function fresh(now = Date.now()) {
     return { version: VERSION, created: now, saved: now, profile: { name: "Rookie", number: 7 },
       money: 1500, xp: 0, rep: 0, stats: { races: 0, wins: 0, podiums: 0, losses: 0, dnfs: 0, contacts: 0 },
@@ -42,7 +43,7 @@
       team: { name: "Okafor Motors", color: "#e9c44a", color2: "#14100a", rep: 0, points: 0, rivals: {}, season: 1, days: 0, titles: 0 },
       contracts: [], records: { drag: { best: 0, wins: 0 }, pursuit: { best: 0, escapes: 0, busts: 0, heat: 0, fines: 0 }, touge: { wins: 0 }, endurance: { wins: 0 }, tournament: { wins: 0 }, delivery: { done: 0 } },
       tourney: null, wager: null,
-      ng: 0, endings: {},
+      ng: 0, endings: {}, formula: null,
       settings: { quality: "auto", camera: "chase", shake: true, sound: true, music: true, announcer: true, assist: "light", line: false, steerSens: "normal", touchSteer: "arrows", padSide: "right", padSize: "normal", autoGas: false, volume: 0.7, reducedMotion: null, ghost: true, difficulty: "medium", damage: "cosmetic" } };
   }
   // Validate anything loaded (from storage or an import). Unknown keys are dropped, bad values replaced by defaults,
@@ -137,6 +138,8 @@
     if (isObj(raw.wager)) s.wager = { amount: num(raw.wager.amount, 0, 0, 1e6) | 0, event: str(raw.wager.event, "", 40) };
     if (isObj(raw.interrupted)) s.interrupted = { title: str(raw.interrupted.title, "a race", 60), at: num(raw.interrupted.at, 0) };
     if (isObj(raw.quick)) { s.quick.track = str(raw.quick.track, "kerbside"); s.quick.level = ["easy", "medium", "hard"].includes(raw.quick.level) ? raw.quick.level : "medium"; }
+    // the Grand Prix Series keeps its own state; its module validates it (kept as it was if the module isn't loaded)
+    { const FC = formulaCareer(); s.formula = FC && typeof FC.validate === "function" ? FC.validate(raw.formula) : (isObj(raw.formula) ? raw.formula : null); }
     if (isObj(raw.settings)) {
       const st = raw.settings, S = s.settings;
       S.quality = ["auto", "low", "medium", "high"].includes(st.quality) ? st.quality : "auto";
@@ -1008,7 +1011,7 @@
   // records, medals, best laps, ghosts and achievements. The field is 1% quicker and prizes 25% bigger per cycle.
   function newGamePlus(save) {
     if (!save.story.ended) return { ok: false, error: "Finish the story first." };
-    const n = fresh(), keep = ["profile", "money", "xp", "stats", "history", "best", "bestRace", "medals", "ghosts", "garage", "achievements", "champWins", "crew", "team", "records", "endings", "settings", "quick", "claimed"];
+    const n = fresh(), keep = ["profile", "money", "xp", "stats", "history", "best", "bestRace", "medals", "ghosts", "garage", "achievements", "champWins", "crew", "team", "records", "endings", "settings", "quick", "claimed", "formula"];
     for (const k of keep) n[k] = JSON.parse(JSON.stringify(save[k]));
     n.ng = (save.ng || 0) + 1; n.rep = Math.round(save.rep / 4);   // people remember you, a little
     n.team.points = 0; n.team.rivals = {}; n.team.days = 0;

@@ -90,6 +90,7 @@
         el("div", "race-grid2",
           btn(career, () => show(hq), "", { "data-autofocus": "" }),
           btn("World map", () => show(worldMap)),
+          root.KerbsideFormulaUI ? btn("Grand Prix Series", () => show(formulaHub)) : null,
           btn("Quick race vs JARVIS", () => show(quickRace), "alt"),
           btn("Police pursuit", () => show(pursuitScreen), "alt"),
           btn("Championships and tournaments", () => show(champs), "alt"),
@@ -355,6 +356,11 @@
         end: (s) => results(ctx, s),
       });
     }
+    // The Grand Prix Series (racer-formula-ui.js) builds its own screens with this kit: the same look, the same
+    // navigation and the same save, which it keeps under save.formula.
+    const formulaKit = () => ({ el, btn, chip, frame, show, back, toast, persist, select, money, fmt, uid, portraitOf, view, audio, D, C, R,
+      get save() { return save; }, mainMenu: () => show(mainMenu, { replace: true }), settings: () => show(settings) });
+    function formulaHub() { return root.KerbsideFormulaUI.hub(formulaKit()); }
     function pauseMenu(ctx) {
       view.overlay(frame("Paused", ctx.event.title || "Race", [
         el("div", "race-stack", btn("Resume", () => view.resume(), "", { "data-autofocus": "" }), btn("Restart", () => { view.quit(); run(ctx); }, "alt"),
@@ -560,7 +566,7 @@
       s.addEventListener("change", () => onChange(s.value));
       return el("label", "race-field", el("span", "race-lbl", label), s);
     };
-    const trackOpts = () => Object.entries(R.TRACKS).map(([k, t]) => [k, t.name]);
+    const trackOpts = () => Object.entries(R.TRACKS).filter(([, t]) => !t.gp).map(([k, t]) => [k, t.name]);   // Grand Prix circuits are only in the series
     function quickRace() {
       const q = save.quick;
       view.backdrop(q.track, "dusk");
@@ -805,7 +811,7 @@
         el("div", "race-stats", ...[["Races", st.races], ["Wins", st.wins], ["Podiums", st.podiums], ["Credits", money(save.money)], ["Reputation", save.rep], ["Did not finish", st.dnfs]]
           .map(([k, v]) => el("div", "race-stat", el("div", "race-lbl", k), el("div", "race-v", String(v))))),
         el("p", "race-lbl", "Best laps"),
-        el("ul", "race-list", ...Object.entries(R.TRACKS).map(([k, t]) => el("li", "race-li", el("span", "", t.name), el("span", "race-sub", `${save.best[k] ? fmt(save.best[k]) : "–"}${save.medals[k] ? " · " + save.medals[k] + " medal" : ""}${save.ghosts[k] ? " · ghost saved" : ""}`)))),
+        el("ul", "race-list", ...Object.entries(R.TRACKS).filter(([, t]) => !t.gp).map(([k, t]) => el("li", "race-li", el("span", "", t.name), el("span", "race-sub", `${save.best[k] ? fmt(save.best[k]) : "–"}${save.medals[k] ? " · " + save.medals[k] + " medal" : ""}${save.ghosts[k] ? " · ghost saved" : ""}`)))),
         rivals.length ? el("p", "race-lbl", "Rivals") : null,
         rivals.length ? el("ul", "race-list", ...rivals.map(([id, r]) => el("li", "race-li", el("span", "", D.DRIVERS[id].name), el("span", "race-sub", `${r.wins} wins, ${r.losses} losses · respect ${r.respect}`)))) : null,
         el("p", "race-lbl", "Recent races"),

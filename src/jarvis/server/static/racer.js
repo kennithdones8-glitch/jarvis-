@@ -83,7 +83,7 @@
   const LEVELS = { easy: 0.9, medium: 0.975, hard: 1.0 };   // multiplies each AI driver's own skill
   const NITRO = { fill: 0.055, burn: 0.4, push: 380, cap: 1.28, start: 0.3 };   // per second; full tank ≈ 2.5 s of boost
   const BASE_SPEC = { acc: ACC, drag: 0.64, grip: 6.5, brake: 950, steer: 2.75, nitro: { push: NITRO.push, burn: NITRO.burn, fill: NITRO.fill, cap: NITRO.cap } };
-  const MODES = ["circuit", "sprint", "elimination", "timetrial", "drift", "rival", "pursuit", "drag", "touge", "endurance", "delivery", "team"];
+  const MODES = ["circuit", "sprint", "elimination", "timetrial", "drift", "rival", "pursuit", "drag", "touge", "endurance", "delivery", "team", "formula"];
   // Rules for the newer modes live in racer-modes.js, which registers them here: HOOKS[mode] = { init, input, post, summary }.
   const HOOKS = {};
   const TIMES = ["day", "dawn", "dusk", "night"], WEATHERS = ["dry", "rain", "fog"];
@@ -112,9 +112,10 @@
   function newRace(opts = {}) {
     const mode = MODES.includes(opts.mode) ? opts.mode : "circuit", H = HOOKS[mode] || {};
     const trk = track(H.track || opts.track), level = LEVELS[opts.level] ? opts.level : "medium", mult = LEVELS[level], rand = rng(opts.seed || 1);
-    const laps = opts.laps > 0 ? Math.min(mode === "endurance" ? 20 : 9, opts.laps | 0) : mode === "sprint" || mode === "touge" ? 1 : mode === "endurance" ? 8 : LAPS;
+    // a mode may raise the caps (the Grand Prix Series races up to 21 laps with 16 cars)
+    const laps = opts.laps > 0 ? Math.min(H.maxLaps || (mode === "endurance" ? 20 : mode === "formula" ? 25 : 9), opts.laps | 0) : mode === "sprint" || mode === "touge" ? 1 : mode === "endurance" ? 8 : LAPS;
     const solo = mode === "timetrial" || mode === "drift" || mode === "pursuit" || mode === "delivery";
-    const field = solo ? [] : (opts.field || ROSTER.slice(1)).slice(0, H.maxField || 5);
+    const field = solo ? [] : (opts.field || ROSTER.slice(1)).slice(0, H.maxField || (mode === "formula" ? 15 : 5));
     const n = 1 + field.length, slots = trk.slots(n);
     const ps = Number.isInteger(opts.playerSlot) ? clamp(opts.playerSlot, 0, n - 1) : n === 4 ? 2 : Math.min(n - 1, Math.floor(n / 2));
     const order = [ps, ...[...Array(n).keys()].filter((k) => k !== ps)];
@@ -171,11 +172,14 @@
     // the effect fades out approaching top speed, so top speed itself doesn't change
     const fr = Math.min(1, Math.max(0, fwd) / top), bandF = 1 + (sp.band || 0) * 0.3 * (fr - 0.5) * (fr < 0.85 ? 1 : Math.max(0, (1 - fr) / 0.15));
     if (c.launchT > 0) c.launchT -= dt;
-    if (inp.thr) fwd += c.acc * (c.launchT > 0 ? c.launchF : 1) * bandF * (c.accF === undefined ? 1 : c.accF) * (1 + sp.turbo * c.spool) * dt * (c.on ? 1 : Math.min(1, srf.acc + 0.3 * sp.offroad));
+    // per-car multipliers a mode can set (all default to 1): gripF (tyre compound and wear), powerF (deployed
+    // energy), dragF (an overtake boost), and limit, a speed limiter (pit lane, safety car)
+    if (inp.thr && !(c.limit && fwd > c.limit)) fwd += c.acc * (c.powerF || 1) * (c.launchT > 0 ? c.launchF : 1) * bandF * (c.accF === undefined ? 1 : c.accF) * (1 + sp.turbo * c.spool) * dt * (c.on ? 1 : Math.min(1, srf.acc + 0.3 * sp.offroad));
     if (inp.brk) fwd -= (fwd > 15 ? sp.brake : 260) * dt;              // brake, then reverse
     if (hb) fwd -= 320 * dt;
     // drag (damage costs ≤4%; the slipstream behind another car takes up to 28% off), plus what the surface costs
-    fwd -= fwd * ((c.boost ? sp.drag / 2 : sp.drag) * (1 + 0.04 * c.dmg) * (1 - 0.28 * (c.draft || 0)) + srf.drag * (1 - 0.5 * sp.offroad)) * dt;
+    if (c.limit && fwd > c.limit) fwd -= (fwd - c.limit) * Math.min(1, 6 * dt);
+    fwd -= fwd * ((c.boost ? sp.drag / 2 : sp.drag) * (c.dragF || 1) * (1 + 0.04 * c.dmg) * (1 - 0.28 * (c.draft || 0)) + srf.drag * (1 - 0.5 * sp.offroad)) * dt;
     if (!inp.thr && !inp.brk) fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), 70 * dt);
     fwd = Math.max(fwd, -160);
     // Tyre grip pulls the sideways speed back to zero, but only up to a cornering-force limit (grip × 90 units/s²):
@@ -183,7 +187,7 @@
     // Tyre compound (dry/wet grip), downforce (more grip as speed builds) and a loose diff (slides more) adjust it.
     const tyreF = sp.tyre.dry * (1 - race.wetness) + sp.tyre.wet * race.wetness, aeroF = 1 + 0.1 * sp.aero * Math.min(1, Math.abs(fwd) / 650);
     // a loose diff lets slides last longer (slower to straighten up) without throwing the car off the road
-    const gripE = sp.grip * tyreF * aeroF * (1 - 0.3 * (c.wear || 0));   // worn tyres (endurance) lose up to 30%
+    const gripE = sp.grip * tyreF * aeroF * (1 - 0.3 * (c.wear || 0)) * (c.gripF || 1);   // worn tyres (endurance) lose up to 30%
     const rearF = hb ? 0.38 : drv === "R" && inp.thr ? 1 - 0.08 * fast * (0.5 + (sp.slide || 0)) : 1;   // a locked or spinning rear holds less
     const lat0 = lat, wetF = 1 - 0.26 * race.wetness, damp = lat * (1 - Math.exp(-gripE * (1 - 0.3 * sp.slide) * rearF * Math.max(0.46, offG) * wetF * dt));
     const lim = gripE * LATG * (1 - 0.06 * sp.slide) * rearF * offG * wetF * dt;
@@ -244,13 +248,14 @@
     // (cornering-force limit, less in the wet), with a margin; then the speed it can still brake down from in time.
     const S = c.spec, ty = S.tyre ? S.tyre.dry * (1 - race.wetness) + S.tyre.wet * race.wetness : 1;
     const wetF = 1 - 0.26 * race.wetness, top = c.acc * (1 + (S.turbo || 0)) / S.drag, auth = S.steer * 0.9 * P.corner, B = S.brake * 0.5 * (1 - 0.2 * race.wetness);
-    const aLat = S.grip * ty * (1 + 0.05 * (S.aero || 0)) * (1 - 0.06 * (S.slide || 0)) * LATG * wetF * 0.85 * P.corner;
-    let target = top * 0.99 / (1 - 0.28 * (c.draft || 0));   // in a tow the car can run past its own top speed
+    const aLat = S.grip * ty * (1 + 0.05 * (S.aero || 0)) * (1 - 0.06 * (S.slide || 0)) * (c.gripF || 1) * (1 - 0.3 * (c.wear || 0)) * LATG * wetF * 0.85 * P.corner;
+    let target = top * 0.99 * (c.powerF || 1) / (c.dragF || 1) / (1 - 0.28 * (c.draft || 0));   // in a tow the car can run past its own top speed
     for (let k = 2; k <= 72; k += 3) {
       const kap = t.K[(c.idx + k) % N] + 1e-6, vmax = Math.min(auth / (kap + 0.42 * auth / 700), Math.sqrt(aLat / kap)), allow = Math.sqrt(vmax * vmax + 2 * B * k * SP);
       if (allow < target) target = allow;
     }
     target = Math.max(200, target);
+    if (c.limit) target = Math.min(target, c.limit);
     const want = { straight: straight < 0.18 && c.nitro > 0.45 && sp > 300, early: straight < 0.3 && c.nitro > 0.3 && sp > 260,
       exit: straight < 0.22 && c.nitro > 0.35 && sp > 250 && sp < target - 20, draft: (ahead && gapA < 9 && straight < 0.35 && c.nitro > 0.2) || (straight < 0.15 && c.nitro > 0.7),
       rare: straight < 0.12 && c.nitro > 0.9 }[P.nitro];
