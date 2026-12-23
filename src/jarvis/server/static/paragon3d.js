@@ -2,18 +2,32 @@
 // 2D overlay (HUD, hit sparks, text). The fight engine is unchanged: it hands each fighter's skeleton to this
 // module every frame. Loads only its own files.
 import * as T from './three-bundle.js';
+import { createPipeline, makeEnvScene, costumeShaderPatch } from './modules/pipeline.js';
+import { createVFX } from './modules/vfx3d.js';
+import * as Anim from './modules/anim3d.js';
+import { build as buildForgeArena } from './modules/arena-forge.js';
+import { build as buildNeonArena } from './modules/arena-neon.js';
+import { build as buildRoofArena } from './modules/arena-roof.js';
 
 const A = window.__pcAPI;
 const { G, W, H, GROUND, STAGE_W } = A;
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const UP = V(0, 1, 0), ZAX = V(0, 0, 1);
 const col = (c) => new T.Color(c);
+// hit flash on the body: short and fading, gentler in supers, so the hit fighter never turns into a white cut-out
+const flashAt = new WeakMap();
+const hitFlash = (f) => {
+  const p = flashAt.get(f); if (!p || f.flashT > p.ft) flashAt.set(f, { ft: f.flashT, t: G.tick }); else p.ft = f.flashT;
+  if (f.flashT <= 0) return 0;
+  const age = G.tick - flashAt.get(f).t; // decays in game ticks, so a long hit-stop does not hold the body white
+  return (G.sup ? 0.09 : 0.16) * Math.exp(-age / 2.5);
+};
 
 // ------------------------------------------------------------------ renderer, camera, post-processing
 const canvas = document.getElementById('g');
 let R;
 try {
-  R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  R = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // [PIPELINE] AA comes from the MSAA composer target
 } catch (e) {
   console.warn('Paragon Clash: no WebGL, using the 2D renderer', e);
 }
@@ -24,7 +38,8 @@ const BODY = R ? await (async () => {
       fetch(new URL('./bodies.json', import.meta.url)).then(r => r.json()),
       fetch(new URL('./bodies.bin', import.meta.url)).then(r => r.arrayBuffer())]);
     const n = meta.count, J = {};
-    for (const [k, v] of Object.entries(meta.variants)) J[k] = { pos: new Float32Array(bin, v.pos, n * 3), joints: Object.fromEntries(Object.entries(v.joints).map(([a, b]) => [a, V(...b)])), sole: v.min[1] };
+    for (const [k, v] of Object.entries(meta.variants)) J[k] = { pos: new Float32Array(bin, v.pos, n * 3), joints: Object.fromEntries(Object.entries(v.joints).map(([a, b]) => [a, V(...b)])), sole: v.min[1],
+      open: v.open ? { idx: new Uint16Array(bin, v.open.idx, v.open.count), d: new Float32Array(bin, v.open.delta, v.open.count * 3) } : null };
     return { n, tris: meta.tris, index: (meta.index_type === 'u16' ? new Uint16Array(bin, meta.index, meta.tris * 3) : new Uint32Array(bin, meta.index, meta.tris * 3)),
       si: new Uint8Array(bin, meta.skinIndex, n * 4), sw: new Uint8Array(bin, meta.skinWeight, n * 4), part: new Uint8Array(bin, meta.part, n), v: J };
   } catch (e) { console.warn('Paragon Clash: body meshes unavailable, using built-in shapes', e); return null; }
@@ -32,31 +47,21 @@ const BODY = R ? await (async () => {
 if (R) init();
 
 function init() {
-R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-R.outputColorSpace = T.SRGBColorSpace;
-R.toneMapping = T.ACESFilmicToneMapping;
-R.toneMappingExposure = 1.05;
-R.shadowMap.enabled = true;
-R.shadowMap.type = T.PCFSoftShadowMap;
-
+// [PIPELINE] renderer settings, environment, composer, quality and context loss live in modules/pipeline.js
 const scene = new T.Scene();
-const pmrem = new T.PMREMGenerator(R);
-scene.environment = pmrem.fromScene(new T.RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.32;
-
 const cam = new T.PerspectiveCamera(26, W / H, 8, 70000);
-const composer = new T.EffectComposer(R);
-composer.addPass(new T.RenderPass(scene, cam));
-const bloom = new T.UnrealBloomPass(new T.Vector2(W / 2, H / 2), 0.55, 0.5, 1.0);
-composer.addPass(bloom);
-composer.addPass(new T.OutputPass());
+const pipe = createPipeline({ T, R, scene, cam, A, col, V, canvas, onLost: () => fallback2D('context lost') });
+function fallback2D(why) {
+  if (window.PC3D) window.PC3D.ok = false;
+  document.getElementById('wrap').classList.remove('gl');
+  canvas.style.visibility = 'hidden';
+  console.warn('Paragon Clash: 3D renderer disabled (' + why + '), using the 2D renderer');
+}
 
 function fit() {
   const r = canvas.getBoundingClientRect();
   if (!r.width) return;
-  R.setSize(r.width, r.height, false);
-  composer.setSize(r.width, r.height);
-  composer.setPixelRatio(R.getPixelRatio());
+  pipe.resize(r.width, r.height);
 }
 new ResizeObserver(fit).observe(canvas);
 fit();
@@ -89,13 +94,13 @@ BRUSHED.wrapS = BRUSHED.wrapT = T.RepeatWrapping;
 
 // ------------------------------------------------------------------ hero materials
 const DES = A.DESIGN;
-function heroMats(f) {
+function heroMats(f, human = false) {
   const D = A.palette(f), id = f.id, armor = !!D.armor;
   const mats = [];
   const M = (o) => { const m = new T.MeshPhysicalMaterial(o); mats.push(m); return m; };
-  const fabric = (c, o = {}) => M(Object.assign({ color: col(c), roughness: 0.58, metalness: 0.04, bumpMap: FABRIC, bumpScale: 0.5, sheen: 0.5, sheenRoughness: 0.5, sheenColor: col(c).lerp(col('#ffffff'), 0.35) }, o));
-  const metal = (c, o = {}) => M(Object.assign({ color: col(c), roughness: 0.3, metalness: 0.75, clearcoat: 0.6, clearcoatRoughness: 0.2, bumpMap: BRUSHED, bumpScale: 0.15 }, o));
-  const vinyl = (c) => M({ color: col(c), roughness: 0.22, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08 });
+  const fabric = (c, o = {}) => M(Object.assign({ color: col(c), roughness: 0.72, metalness: 0.02, specularIntensity: 0.6, bumpMap: FABRIC, bumpScale: 0.5, sheen: 0.6, sheenRoughness: 0.5, sheenColor: col(c).lerp(col('#ffffff'), 0.3).multiplyScalar(0.6) }, o)); // [PIPELINE]
+  const metal = (c, o = {}) => M(Object.assign({ color: col(c), roughness: 0.4, metalness: 0.75, clearcoat: 0.15, clearcoatRoughness: 0.35, bumpMap: BRUSHED, bumpScale: 0.15 }, o)); // [PIPELINE]
+  const vinyl = (c) => M({ color: col(c), roughness: 0.34, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.16, sheen: 0.3, sheenRoughness: 0.4, sheenColor: col(c).multiplyScalar(0.5) }); // [PIPELINE] inflatable, but not wet
   const out = { mats };
   if (D.tube) {
     out.suit = vinyl(D.suit); out.plate = vinyl(D.plate); out.glove = vinyl(D.glove); out.boot = vinyl(D.boot); out.dark = vinyl(D.dark);
@@ -109,17 +114,17 @@ function heroMats(f) {
     out.glove = fabric(D.glove, { roughness: 0.42 }); out.boot = fabric(D.boot, { roughness: 0.4, sheen: 0.2 });
     out.dark = fabric(D.dark);
   }
-  out.skin = M({ color: col(D.skin || '#c99a7a'), roughness: 0.55, metalness: 0, sheen: 0.3, sheenColor: col('#ffccaa'), clearcoat: 0.08 });
+  out.skin = M({ color: col(D.skin || '#c99a7a'), roughness: 0.56, metalness: 0, specularIntensity: 0.8, sheen: 1, sheenRoughness: 0.65, sheenColor: col('#6b3324') }); // [PIPELINE]
   out.hair = M({ color: col(D.hair || '#222'), roughness: 0.5, metalness: 0.05, sheen: 1, sheenColor: col(D.hair || '#222').lerp(col('#ffffff'), 0.5) });
   out.belt = (armor || id === 'aerion') ? metal(D.belt, { roughness: 0.28 }) : fabric(D.belt, { roughness: 0.4 });
-  out.cape = M({ color: col(D.cape || D.accent), roughness: 0.7, metalness: 0, sheen: 0.8, sheenColor: col('#5a5f78'), side: T.DoubleSide, bumpMap: FABRIC, bumpScale: 0.4 });
-  out.white = M({ color: col('#f2eee8'), roughness: 0.35, clearcoat: 0.4 });
+  out.cape = M({ color: col(D.cape || D.accent), roughness: 0.78, metalness: 0, specularIntensity: 0.5, sheen: 1, sheenRoughness: 0.5, sheenColor: col(D.cape || D.accent).lerp(col('#ffffff'), 0.35).multiplyScalar(0.55), side: T.DoubleSide, bumpMap: FABRIC, bumpScale: 0.4 }); // [PIPELINE]
+  out.white = M({ color: col('#f2eee8'), roughness: 0.42, clearcoat: 0.25 }); // [PIPELINE]
   out.blade = metal('#d9dee8', { roughness: 0.15, metalness: 1, clearcoat: 1 });
   out.rock = M({ color: col('#4a5a3a'), roughness: 0.9, metalness: 0, emissive: col('#1d3a08'), emissiveIntensity: 0.6, flatShading: true });
   out.glow = new T.MeshBasicMaterial({ color: col(D.accent).multiplyScalar(2.2), toneMapped: false });
   out.glowSoft = new T.MeshBasicMaterial({ color: col(D.accent).multiplyScalar(1.4), toneMapped: false, transparent: true, opacity: 0.85 });
   out.black = M({ color: col('#05060a'), roughness: 0.3 });
-  out.torso = torsoMaterial(f, D, out);
+  out.torso = human ? null : torsoMaterial(f, D, out);
   return out;
 }
 
@@ -245,7 +250,8 @@ const BODY_OF = { warden: 'hero', volt: 'hero', flux: 'youth', aerion: 'hero', k
 const GLSL_COMMON = `
 uniform vec3 uC[10]; uniform float uRg[10]; uniform float uMt[10];
 uniform vec3 uSh, uEl, uWr, uHp, uKn, uAn, uEye, uHC; uniform float uCh, uK, uFlash, uGlow, uTime;
-varying vec3 vR; flat varying float vPart;
+varying vec3 vR; flat varying float vPart; varying vec4 vPW; varying float vLg;
+uniform vec4 uHair; uniform vec3 uNk;
 float aa(float d, float w) { float f = fwidth(d) + 1e-5; return 1. - smoothstep(w - f, w + f, abs(d)); }
 float sg(vec3 p, vec3 a, vec3 b) { vec3 ab = b - a; return dot(p - a, ab) / dot(ab, ab); }
 float hsh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -311,7 +317,7 @@ const COSTUME = {
     if (p.x > .3 && abs(w.x) < .75 && wing < .05 && wing > -.32 + abs(w.x) * .0 && w.y > -.45) { z = 5; } if (p.x > .3 && abs(w.x) < .75 && w.y > -.45) SEAM(wing - .05, .02);
     if (BELT) { z = 5; SEAM(p.y - uHp.y - .62, .02); SEAM(p.y - uHp.y - 1.08, .02); }
     SEAM(p.z, .015 * step(p.x, 0.)); }
-  else if (ARM) { z = GLOVE ? 9 : 0; if (pt == 5) SEAM(tF - .52, .03); if (pt == 10) z = (p.y > uSh.y - .05 ? 9 : 0); }
+  else if (ARM) { z = GLOVE ? 9 : 0; if (pt == 5) SEAM(tF - .52, .03); if (pt == 10 || tU < .2) { float yk = uCh + .55 - abs(p.z) * .45; z = p.y > yk ? 9 : 0; SEAM(p.y - yk, .025); } }
   else if (LEG) { z = 0; if (p.y < uKn.y + .25) { z = 9; SEAM(p.y - uKn.y - .25, .03); } SEAM(p.z - uHp.z, .015); }
   `,
   kitsune: `
@@ -356,40 +362,63 @@ function costumeMaterial(id, D, joints, k, opts) {
     uSh: { value: J.shoulder1 }, uEl: { value: J.elbow1 }, uWr: { value: J.wrist1 }, uHp: { value: J.hip1 }, uKn: { value: J.knee1 }, uAn: { value: J.ankle1 },
     uEye: { value: J.eye1 }, uHC: { value: J.headBase.clone().lerp(J.headTop, 0.42) }, uCh: { value: ch }, uK: { value: k },
     uFlash: { value: 0 }, uGlow: { value: 2.2 }, uTime: { value: 0 },
+    uNk: { value: J.neck },
+    uHair: { value: new T.Vector4(0, J.headBase.y - 0.15, 0, id === 'aerion' || id === 'flux' ? 1 : 0) },
   };
-  const m = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, clearcoat: opts.clearcoat || 0, clearcoatRoughness: 0.25, sheen: opts.sheen || 0, sheenRoughness: 0.45, sheenColor: col('#ffffff').multiplyScalar(0.35) });
+  const m = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.25, sheen: 1, sheenRoughness: 0.45, sheenColor: col('#ffffff') }); // [PIPELINE] per-zone values set in costumeShaderPatch
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float part;\nuniform float uK;\nvarying vec3 vR; flat varying float vPart;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = position / uK; vPart = part;');
+      .replace('#include <common>', '#include <common>\nattribute float part;\nuniform float uK;\nvarying vec3 vR; flat varying float vPart; varying vec4 vPW; varying float vLg;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = position / uK; vPart = part; int ip = int(part + .5); vPW = vec4(ip == 3, ip == 2, ip == 10, ip >= 4 && ip <= 6); vLg = float(ip >= 7 && ip <= 9);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + GLSL_COMMON)
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 p = vec3(vR.x, vR.y, abs(vR.z)); vec3 hp = p - uHC;
   int pt = int(vPart + .5); int z = 0; float S = 0., Hh = 0.; vec3 E = vec3(0.);
+  // body-part regions from interpolated weights, so borders run smoothly through triangles instead of along mesh edges
+  if (pt < 12) {
+    float wT = 1. - vPW.x - vPW.y - vPW.z - vPW.w - vLg, mx = max(max(max(vPW.x, vPW.y), max(vPW.z, vPW.w)), max(vLg, wT));
+    int c0 = pt == 3 ? 0 : pt == 2 ? 1 : pt == 10 ? 2 : (pt >= 4 && pt <= 6) ? 3 : (pt >= 7 && pt <= 9) ? 4 : 5;
+    int c1 = mx == vPW.x ? 0 : mx == vPW.y ? 1 : mx == vPW.z ? 2 : mx == vPW.w ? 3 : mx == vLg ? 4 : 5;
+    if (c1 != c0) pt = c1 == 0 ? 3 : c1 == 1 ? 2 : c1 == 2 ? 10 : c1 == 3 ? 4 : c1 == 4 ? 7 : (p.y < uHp.y + .6 ? 11 : 1);
+    if (pt == 4 || pt == 5) pt = sg(p, uSh, uEl) > 1. ? 5 : 4;
+    if (pt == 7 || pt == 8) pt = p.y > uKn.y ? 7 : 8;
+    // neckline as a smooth slanted cut (lower at the throat, higher at the nape)
+    if (pt == 0 || pt == 1 || pt == 2 || pt == 11) { bool nk = p.y > uNk.y - .05 - .3 * (p.x - uNk.x) && p.z < .75; pt = nk ? 2 : (pt == 2 ? 1 : pt); }
+  }
   bool HEAD = pt == 3, NECK = pt == 2, ARM = pt == 4 || pt == 5 || pt == 6 || pt == 10, LEG = pt == 7 || pt == 8 || pt == 9, TOR = pt == 0 || pt == 1 || pt == 11;
   float tU = sg(p, uSh, uEl), tF = sg(p, uEl, uWr);
   bool GLOVE = pt == 6 || (pt == 5 && tF > .52);
   bool BOOT = LEG && p.y < uKn.y - (uKn.y - uAn.y) * .42;
   bool BELT = TOR && p.y > uHp.y + .62 && p.y < uHp.y + 1.08;
   if (pt >= 12) {
-    z = pt == 12 ? 8 : pt == 13 ? 1 : pt == 14 ? 0 : pt == 15 ? 2 : pt == 16 ? 3 : pt == 17 ? 9 : pt == 18 ? 2 : 9;
+    z = pt == 12 ? 8 : (pt == 13 || pt == 20) ? 1 : pt == 14 ? 0 : (pt == 15 || pt == 21) ? 2 : pt == 16 ? 3 : pt == 17 ? 9 : pt == 18 ? 2 : pt == 22 ? 6 : pt == 23 ? 5 : 9;
+    if (pt == 20 || pt == 21) { SEAM(fract(p.y * 2.4) - .5, .035); }
+    if (pt == 13 || pt == 20 || pt == 21 || pt == 22) Hh += (vn(p * 9.) - .5) * .012;
     if (pt == 12) { float st = vn(vec3(p.x * 3., p.y * 3., p.z * 26.)); Hh += st * .05; diffuseColor.rgb = vec3(.7 + .5 * st); }
     if (pt == 17) E += vec3(.08);
   } else {
     ${COSTUME[id] || ''}
   }
+  vec3 tc = vec3(1.);
+  if (HEAD && uHair.w > 0.) { float hy = p.y - uEye.y;
+    if ((hy > .32 && hp.x < .55 + (hy - .32) * .3) || (hp.x < -.15 && p.y > uHair.y) || (p.z > .62 && hy > -.05 && hp.x < .1)) {
+      z = 8; Hh += vn(vec3(p.x * 3., p.y * 3., p.z * 26.)) * .04; tc = vec3(.75 + .4 * vn(vec3(p.x * 4., p.y * 4., p.z * 30.))); } }
+  if (HEAD && z == 4 && hp.x > .2) {
+    if (abs(p.y - uEye.y - .21) < .045 && p.z > .07 && p.z < .44 && hp.x > .3) z = 8;
+    float es = length(vec2(p.z - uEye.z, (p.y - uEye.y) * 1.2)); tc *= mix(.8, 1., smoothstep(.11, .26, es));
+  }
   vec3 base = uC[z]; float rough = uRg[z], metal = uMt[z];
   if (z == 3) E += uC[3] * uGlow;
   // fine fabric weave where the pixel density allows it, groove for seams
-  float fw = fwidth(p.y); float fade = 1. - smoothstep(.008, .03, fw);
+  float fw = fwidth(p.y); float fade = 1. - smoothstep(.0015, .004, fw);
   bool fabric = rough > .45 && z != 4 && z != 8;
-  if (fabric) Hh += fade * .012 * (sin(p.y * 160.) * sin((p.x + p.z) * 160.));
-  if (z == 4) Hh += fade * .006 * (vn(p * 40.) - .5);
-  Hh -= S * .05;
-  diffuseColor.rgb = (pt == 12 ? diffuseColor.rgb : vec3(1.)) * base * (1. - .45 * S);
+  if (fabric) Hh += fade * .005 * (sin(p.y * 160.) * sin((p.x + p.z) * 160.));
+  if (z == 4) Hh += fade * .0025 * (vn(p * 14.) - .5);
+  Hh -= S * .05 * (1. - smoothstep(.012, .035, fw)); // groove bump only where it is resolvable (avoids sparkling seams at distance)
+  diffuseColor.rgb = (pt == 12 ? diffuseColor.rgb : vec3(1.)) * base * tc * (1. - .45 * S);
   `)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(rough + S * .15, .05, 1.);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = metal;')
@@ -398,81 +427,171 @@ function costumeMaterial(id, D, joints, k, opts) {
     vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1) * faceDirection;
     vec3 grad = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - grad); }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance = E + vec3(uFlash);');
+    costumeShaderPatch(sh); // [PIPELINE] fabric/armour/skin response + baked body occlusion
   };
   m.customProgramCacheKey = () => 'costume-' + id;
   return m;
 }
-const ZONE_ROUGH = {
+const ZONE_ROUGH = { // [PIPELINE] retuned: matte fabric (sheen), satin armour (metal > .3), soft skin; nothing reads as wet plastic
   //          suit plate dark glow skin belt glove boot hair mask
-  warden:  [[.62, .34, .5, .3, .5, .32, .5, .45, .5, .35], [0, .55, .1, 0, 0, .8, 0, .05, 0, 0]],
-  volt:    [[.3, .28, .42, .3, .5, .3, .3, .35, .5, .3], [.75, .35, .6, 0, 0, .7, .35, .6, 0, 0]],
-  flux:    [[.72, .55, .7, .3, .55, .6, .6, .55, .55, .4], [0, 0, 0, 0, 0, 0, 0, 0, .05, 0]],
-  aerion:  [[.55, .45, .5, .3, .5, .28, .45, .4, .45, .4], [0, 0, 0, 0, 0, .9, 0, 0, .05, 0]],
-  kitsune: [[.6, .4, .55, .3, .5, .5, .5, .5, .5, .32], [0, .2, 0, 0, 0, 0, 0, 0, 0, 0]],
-  graven:  [[.46, .4, .5, .3, .5, .35, .5, .45, .5, .35], [.7, .75, .55, 0, 0, .8, .6, .6, 0, 0]],
-  beast:   [[.6, .75, .6, .3, .5, .5, .6, .6, .5, .4], [0, .1, 0, 0, 0, 0, 0, 0, 0, 0]],
+  warden:  [[.74, .44, .66, .3, .52, .36, .62, .5, .55, .42], [0, .6, .05, 0, 0, .85, 0, .05, 0, 0]],
+  volt:    [[.4, .38, .5, .3, .52, .34, .42, .44, .55, .36], [.72, .42, .62, 0, 0, .75, .4, .62, 0, 0]],
+  flux:    [[.82, .66, .78, .3, .56, .7, .7, .62, .6, .46], [0, 0, 0, 0, 0, 0, 0, 0, .05, 0]],
+  aerion:  [[.68, .56, .62, .3, .5, .32, .56, .5, .5, .44], [0, 0, 0, 0, 0, .9, 0, 0, .05, 0]],
+  kitsune: [[.72, .5, .66, .3, .5, .58, .6, .56, .55, .34], [0, .12, 0, 0, 0, 0, 0, 0, 0, 0]],
+  graven:  [[.56, .46, .6, .3, .52, .4, .52, .5, .55, .4], [.58, .72, .5, 0, 0, .8, .6, .6, 0, 0]],
+  beast:   [[.72, .8, .7, .3, .55, .6, .7, .7, .55, .5], [0, .1, 0, 0, 0, 0, 0, 0, 0, 0]],
 };
 
-// accessory geometry for one hero, in rest-pose body space (already scaled); each piece is rigid to one bone
+// accessory geometry for one hero, in rest-pose body space (already scaled by k).
+// Shells are fitted to the body surface and keep the body's skin weights, so armour bends with the body.
+// Every entry comes back with skinIndex, skinWeight and part attributes set.
 function heroGear(id, J, k, body) {
   const out = [];
-  const add = (geo, bone, part) => { out.push({ geo, bone, part }); };
-  const at = (g, p, s, rot) => { const o = new T.Object3D(); o.position.copy(p).multiplyScalar(k); o.scale.set(...s.map(v => v * k)); if (rot) o.rotation.set(...rot); o.updateMatrix(); return g.clone().applyMatrix4(o.matrix); };
-  const HC = J.headBase.clone().lerp(J.headTop, 0.42), top = J.headTop;
-  const eyes = () => { for (const z of [1, -1]) { const e = V(J.eye1.x - 0.02, J.eye1.y, z * J.eye1.z); add(at(SPH, e, [0.115, 0.115, 0.115]), 1, 17); add(at(SPH, e.clone().add(V(0.075, 0, 0)), [0.055, 0.06, 0.06]), 1, 18); } };
-  const hair = (thick, quiff, spikes) => { // a shell over the scalp
-    const pos = body.pos, part = BODY.part, n = BODY.n, sel = new Int32Array(n).fill(-1), vs = [], nrm = body.nrm;
-    for (let i = 0; i < n; i++) {
-      if (part[i] !== 3) continue;
-      const x = pos[i * 3] / k, y = pos[i * 3 + 1] / k, z = pos[i * 3 + 2] / k;
-      const hx = x - HC.x, hy = y - J.eye1.y;
-      const ok = (hy > 0.32 && hx < 0.55 + (hy - 0.32) * 0.3) || (hx < -0.15 && y > J.headBase.y - 0.15 && hy > -0.9 - 0) || (Math.abs(z) > 0.62 && hy > -0.05 && hx < 0.1);
-      if (!ok) continue;
-      const up = Math.max(0, Math.min(1, (y - J.eye1.y) / (top.y - J.eye1.y)));
-      let t = thick * (0.45 + 0.75 * up);
-      if (quiff && hx > 0.1) t += quiff * Math.max(0, hx) * up;
-      if (spikes) t += spikes * Math.max(0, Math.sin(z * 9 + hx * 7) * Math.sin(y * 8)) * up;
-      sel[i] = vs.length / 3; vs.push(pos[i * 3] + nrm[i * 3] * t * k, pos[i * 3 + 1] + nrm[i * 3 + 1] * t * k + (quiff ? up * up * 0.12 * k : 0), pos[i * 3 + 2] + nrm[i * 3 + 2] * t * k);
-    }
-    const idx = [], I = BODY.index;
-    for (let f = 0; f < BODY.tris; f++) { const a = sel[I[f * 3]], b = sel[I[f * 3 + 1]], c = sel[I[f * 3 + 2]]; if (a >= 0 && b >= 0 && c >= 0) idx.push(a, b, c); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(vs, 3)); g.setIndex(idx); g.computeVertexNormals();
-    add(g, 1, 12);
+  const tag = (g, si, sw, part) => {
+    for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+    if (!g.index) { const n = g.attributes.position.count; g.setIndex([...Array(n).keys()]); }
+    const n = g.attributes.position.count;
+    g.setAttribute('skinIndex', new T.BufferAttribute(si || new Uint8Array(n * 4), 4));
+    g.setAttribute('skinWeight', new T.BufferAttribute(sw || new Uint8Array(n * 4), 4, true));
+    g.setAttribute('part', new T.BufferAttribute(new Uint8Array(n).fill(part), 1));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    out.push(g);
+    return g;
   };
-  const cone = (p, r, h, rot, bone, part) => add(at(CONE, p, [r, h, r * 0.6], rot), bone, part);
+  const rigid = (g, bone, part) => {
+    const n = g.attributes.position.count, si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) { si[i * 4] = bone; sw[i * 4] = 255; }
+    return tag(g, si, sw, part);
+  };
+  // place geometry given in body units (MakeHuman units) at p with an Euler rotation; result is in scaled space
+  const at = (g, p, s = [1, 1, 1], rot = [0, 0, 0]) => { const o = new T.Object3D(); o.position.copy(p).multiplyScalar(k); o.scale.set(s[0] * k, s[1] * k, s[2] * k); o.rotation.set(...rot); o.updateMatrix(); return g.clone().applyMatrix4(o.matrix); };
+  const atQ = (g, p, q, s = 1) => { const m = new T.Matrix4().compose(p.clone().multiplyScalar(k), q, V(s * k, s * k, s * k)); return g.clone().applyMatrix4(m); };
+  const segT = (x, y, z, a, b) => { const ax = b.x - a.x, ay = b.y - a.y, az = Math.abs(b.z) - Math.abs(a.z); return ((x - a.x) * ax + (y - a.y) * ay + (z - Math.abs(a.z)) * az) / (ax * ax + ay * ay + az * az); };
+  const P = BODY.part, n = BODY.n, I = BODY.index, pos = body.pos, nrm = body.nrm;
+  // shell: select body vertices, push them out along the normal, close the open edge with a rim down to the body
+  // shell: raise a region of the body along its normals. The thickness eases to zero over `soft` body units at
+  // the region's edge, so armour swells out of the suit instead of ending in a cut edge. With part=null the shell
+  // keeps the body's own part ids and the costume shader colours it exactly like the suit underneath.
+  const shell = (sel, thick, part = null, soft = 0.22) => {
+    const map = new Int32Array(n).fill(-1), src = [];
+    for (let i = 0; i < n; i++) {
+      const x = pos[i * 3] / k, y = pos[i * 3 + 1] / k, zr = pos[i * 3 + 2] / k, z = Math.abs(zr);
+      if (sel(x, y, z, P[i], zr)) { map[i] = src.length; src.push(i); }
+    }
+    const idx = [], nb = src.map(() => []);
+    for (let f = 0; f < BODY.tris; f++) {
+      const A3 = [I[f * 3], I[f * 3 + 1], I[f * 3 + 2]], m3 = A3.map(i => map[i]);
+      const inC = m3.filter(v => v >= 0).length;
+      if (inC === 3) idx.push(...m3);
+      for (let e = 0; e < 3; e++) { const u = m3[e], v = m3[(e + 1) % 3]; if (u >= 0) nb[u].push(v >= 0 ? v : -1); if (v >= 0) nb[v].push(u >= 0 ? u : -1); }
+    }
+    if (!idx.length) return;
+    // distance (body units) to the region edge, relaxed along mesh edges
+    const L = (u, v) => { const a = src[u] * 3, b = src[v] * 3; return Math.hypot(pos[a] - pos[b], pos[a + 1] - pos[b + 1], pos[a + 2] - pos[b + 2]) / k; };
+    const dist = new Float32Array(src.length).fill(1e9);
+    src.forEach((_, u) => { if (nb[u].includes(-1)) dist[u] = 0; });
+    for (let it = 0; it < 40; it++) { let ch = false; for (let u = 0; u < src.length; u++) for (const v of nb[u]) if (v >= 0 && dist[v] + L(u, v) < dist[u] - 1e-6) { dist[u] = dist[v] + L(u, v); ch = true; } if (!ch) break; }
+    const p = new Float32Array(src.length * 3), si = new Uint8Array(src.length * 4), sw = new Uint8Array(src.length * 4), pa = new Uint8Array(src.length);
+    src.forEach((i, j) => {
+      const x = pos[i * 3] / k, y = pos[i * 3 + 1] / k, z = Math.abs(pos[i * 3 + 2] / k), e = Math.min(1, dist[j] / soft), ease = e * e * (3 - 2 * e);
+      const t = (0.004 + thick(x, y, z) * ease) * k;
+      p[j * 3] = pos[i * 3] + nrm[i * 3] * t; p[j * 3 + 1] = pos[i * 3 + 1] + nrm[i * 3 + 1] * t; p[j * 3 + 2] = pos[i * 3 + 2] + nrm[i * 3 + 2] * t;
+      si.set(BODY.si.subarray(i * 4, i * 4 + 4), j * 4); sw.set(BODY.sw.subarray(i * 4, i * 4 + 4), j * 4); pa[j] = part === null ? P[i] : part;
+    });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals();
+    g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4, true));
+    g.setAttribute('part', new T.BufferAttribute(pa, 1));
+    out.push(g);
+  };
+  // extruded, bevelled flat shape (ears, fins, blades): outline in the x-y plane, thickness along z
+  const plate = (pts, depth, bevel = 0.02) => {
+    const s = new T.Shape(pts.map(([x, y]) => new T.Vector2(x, y)));
+    const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 });
+    g.translate(0, 0, -depth / 2); return g;
+  };
+  // tapered tube along a curve (horns, ponytail, spikes)
+  const taper = (points, r0, r1, segs = 18, rad = 10) => {
+    const curve = new T.CatmullRomCurve3(points), g = new T.TubeGeometry(curve, segs, 1, rad, false), p = g.attributes.position;
+    for (let i = 0; i <= segs; i++) { const t = i / segs, c = curve.getPointAt(t), r = r0 + (r1 - r0) * t;
+      for (let j = 0; j <= rad; j++) { const v = i * (rad + 1) + j; tv.set(p.getX(v), p.getY(v), p.getZ(v)).sub(c).multiplyScalar(r).add(c); p.setXYZ(v, tv.x, tv.y, tv.z); } }
+    // close the base with a cap
+    return g;
+  };
+  const sh = J.shoulder1, el = J.elbow1, wr = J.wrist1, hp = J.hip1, kn = J.knee1, an = J.ankle1, HC = J.headBase.clone().lerp(J.headTop, 0.42), top = J.headTop, eye = J.eye1;
+  const chestY = sh.y - (sh.y - hp.y) * 0.24;
+  const inPad = (x, y, z, pt, big = 0) => pt === 10 || (pt === 4 && segT(x, y, z, sh, el) < 0.3 + big) || (pt === 1 && y > sh.y - 0.3 - big && z > sh.z - 0.55 - big);
+  const gauntlet = (x, y, z, pt, from = 0.45) => pt === 5 && segT(x, y, z, el, wr) > from;
+  const shin = (x, y, z, pt) => pt === 8 && x > kn.x - 0.1 && y < kn.y - 0.35 && y > an.y + 0.35;
+  const knee = (x, y, z, pt, r = 0.5) => (pt === 7 || pt === 8) && Math.hypot((x - kn.x - 0.35) * 0.8, y - kn.y, z - Math.abs(kn.z)) < r;
+  const eyes = () => { for (const z of [1, -1]) { const e = V(eye.x - 0.02, eye.y, z * eye.z); rigid(at(SPH, e, [0.115, 0.115, 0.115]), 1, 17); rigid(at(SPH, e.clone().add(V(0.075, 0, 0)), [0.055, 0.06, 0.06]), 1, 18); } };
+  const hair = (thick, quiff, spikes) => shell((x, y, z, pt) => {
+    if (pt !== 3) return false; const hx = x - HC.x, hy = y - eye.y;
+    return (hy > 0.32 && hx < 0.55 + (hy - 0.32) * 0.3) || (hx < -0.15 && y > J.headBase.y - 0.15) || (z > 0.62 && hy > -0.05 && hx < 0.1);
+  }, (x, y, z) => { const up = Math.max(0, Math.min(1, (y - eye.y) / (top.y - eye.y))), hx = x - HC.x; let t = thick * (0.45 + 0.75 * up);
+    if (quiff && hx > 0.1) t += quiff * hx * up; if (spikes) t += spikes * Math.max(0, Math.sin(z * 9 + hx * 7) * Math.sin(y * 8)) * up; return t; }, null, 0.12);
   if (id === 'warden') {
-    for (const z of [1, -1]) cone(V(HC.x - 0.12, top.y - 0.05, z * 0.42), 0.16, 0.75, [z * -0.12, 0, 0.12], 1, 14);
-    for (const side of [1, 2]) { const zz = side === 1 ? 1 : -1, e = J.elbow1.clone(), w = J.wrist1.clone(); e.z *= zz; w.z *= zz;
-      const d = w.clone().sub(e), back = V(-1, 0, 0).addScaledVector(d.clone().normalize(), d.x / d.length()).normalize();
-      for (let i = 0; i < 3; i++) { const p = e.clone().addScaledVector(d, 0.32 + i * 0.17).addScaledVector(back, 0.38); const q = new T.Quaternion().setFromUnitVectors(UP, back.clone().add(d.clone().normalize().multiplyScalar(0.9)).normalize()); const rot = new T.Euler().setFromQuaternion(q);
-        add(at(CONE, p, [0.11, 0.5, 0.045], [rot.x, rot.y, rot.z]), side === 1 ? 3 : 7, 13); } }
+    shell((x, y, z, pt) => pt === 1 && x > -0.2 && y > chestY - 1.05 && y < sh.y + 0.2 && z < 1.25, () => 0.06);
+    shell((x, y, z, pt) => inPad(x, y, z, pt, -0.08), () => 0.1);
+    shell((x, y, z, pt) => gauntlet(x, y, z, pt, 0.5), () => 0.07);
+    shell((x, y, z, pt) => knee(x, y, z, pt, 0.48), () => 0.1);
+    shell((x, y, z, pt) => shin(x, y, z, pt), () => 0.05);
+    const ear = plate([[-0.12, 0], [0.12, 0], [0.04, 0.42], [0.01, 0.7], [-0.03, 0.42]], 0.06);
+    for (const z of [1, -1]) rigid(at(ear, V(HC.x - 0.12, top.y - 0.22, z * 0.42), [1, 1, 1], [z * -0.12, 0, 0.1]), 1, 14);
+    const fin = plate([[0, 0], [0.5, 0], [0.08, 0.32]], 0.04, 0.012);
+    for (const side of [1, 2]) { const zz = side === 1 ? 1 : -1, e = el.clone(), w = wr.clone(); e.z *= zz; w.z *= zz;
+      const d = w.clone().sub(e), dn = d.clone().normalize(), back = V(-1, 0, 0).addScaledVector(dn, dn.x).normalize(), zax = V().crossVectors(dn, back);
+      const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(dn, back, zax));
+      for (let i = 0; i < 3; i++) rigid(atQ(fin, e.clone().addScaledVector(d, 0.3 + i * 0.18).addScaledVector(back, 0.3), q), side === 1 ? 3 : 7, 13); }
   }
   if (id === 'volt') {
-    for (const side of [1, 2]) { const zz = side === 1 ? 1 : -1, s = J.shoulder1.clone(); s.z *= zz;
-      add(at(SPH, s.clone().add(V(0, 0.18, zz * 0.12)), [0.78, 0.55, 0.72]), side === 1 ? 2 : 6, 13); }
+    shell((x, y, z, pt) => inPad(x, y, z, pt, 0.04), () => 0.2);
+    shell((x, y, z, pt) => pt === 1 && x > 0.1 && y > chestY - 0.9 && z < 0.9 + (y - chestY) * 0.6, () => 0.08);
+    shell((x, y, z, pt) => gauntlet(x, y, z, pt, 0.42), () => 0.1);
+    shell((x, y, z, pt) => shin(x, y, z, pt), () => 0.1);
+    shell((x, y, z, pt) => knee(x, y, z, pt, 0.55), () => 0.07);
   }
   if (id === 'graven') {
-    for (const side of [1, 2]) { const zz = side === 1 ? 1 : -1, s = J.shoulder1.clone(); s.z *= zz;
-      add(at(SPH, s.clone().add(V(-0.05, 0.25, zz * 0.2)), [1.0, 0.7, 0.95]), side === 1 ? 2 : 6, 13);
-      for (let i = 0; i < 3; i++) cone(s.clone().add(V(-0.25 + i * 0.25, 0.85, zz * 0.3)), 0.13, 0.65, [zz * -0.35, 0, 0.15], side === 1 ? 2 : 6, 15); }
-    for (const z of [1, -1]) cone(V(HC.x - 0.1, top.y + 0.1, z * 0.48), 0.16, 1.0, [z * -0.55, 0, 0.55], 1, 15);
-    cone(V(HC.x - 0.05, top.y + 0.35, 0), 0.14, 0.9, [0, 0, 0.35], 1, 15);
+    shell((x, y, z, pt) => inPad(x, y, z, pt, 0.12), (x, y, z) => 0.22 + Math.max(0, y - sh.y + 0.3) * 0.35);
+    shell((x, y, z, pt) => (pt === 1 || pt === 0) && y > hp.y + 1.1 && y < sh.y + 0.1 && !(z > sh.z - 0.6 && y > sh.y - 0.4), () => 0.1);
+    shell((x, y, z, pt) => gauntlet(x, y, z, pt, 0.35), () => 0.14);
+    shell((x, y, z, pt) => pt === 8 && y < kn.y + 0.2 && y > an.y + 0.3, () => 0.13);
+    for (const z of [1, -1]) {
+      rigid(taper([V(HC.x - 0.05, top.y - 0.25, z * 0.42), V(HC.x - 0.2, top.y + 0.25, z * 0.72), V(HC.x - 0.55, top.y + 0.75, z * 0.78), V(HC.x - 1.0, top.y + 0.95, z * 0.7)].map(v => v.multiplyScalar(k)), 0.15 * k, 0.015 * k), 1, 15);
+      for (let i = 0; i < 3; i++) { const b = V(sh.x - 0.3 + i * 0.3, sh.y + 0.55, z * (sh.z + 0.1)); rigid(taper([b, b.clone().add(V(-0.1, 0.5, z * 0.15))].map(v => v.multiplyScalar(k)), 0.1 * k, 0.01 * k, 6, 8), z > 0 ? 2 : 6, 15); }
+    }
   }
   if (id === 'kitsune') {
-    for (const z of [1, -1]) { cone(V(HC.x - 0.05, top.y + 0.05, z * 0.42), 0.24, 0.8, [z * -0.2, 0, 0.08], 1, 19); cone(V(HC.x - 0.02, top.y + 0.02, z * 0.42), 0.13, 0.5, [z * -0.2, 0, 0.08], 1, 16); }
-    add(at(SPH, V(HC.x - 0.75, J.headBase.y + 0.3, 0), [0.3, 0.3, 0.3]), 1, 15);
+    shell((x, y, z, pt) => gauntlet(x, y, z, pt, 0.3), () => 0.05);
+    shell((x, y, z, pt) => shin(x, y, z, pt), () => 0.05);
+    shell((x, y, z, pt) => pt === 10, () => 0.06);
+    const earO = plate([[-0.2, 0], [0.18, 0], [0.02, 0.72]], 0.06), earI = plate([[-0.11, 0.05], [0.1, 0.05], [0.01, 0.5]], 0.03, 0.01);
+    // [anim3d] ears on bone 15, ponytail on the two-bone chain 13-14 (springs in modules/anim3d.js)
+    for (const z of [1, -1]) { rigid(at(earO, V(HC.x - 0.05, top.y - 0.18, z * 0.4), [1, 1, 1], [z * -0.18, 0, 0.08]), 15, 19); rigid(at(earI, V(HC.x - 0.02, top.y - 0.16, z * 0.44), [1, 1, 1], [z * -0.18, 0, 0.08]), 15, 23); }
+    { const pt = taper([V(HC.x - 0.7, J.headBase.y + 0.45, 0), V(HC.x - 1.05, J.headBase.y + 0.1, 0), V(HC.x - 1.1, J.headBase.y - 0.6, 0.05), V(HC.x - 0.95, J.headBase.y - 1.5, 0.1)].map(v => v.multiplyScalar(k)), 0.2 * k, 0.04 * k);
+      const [si, sw] = Anim.chainWeights(pt, 13, 14, (J.headBase.y + 0.1) * k, (J.headBase.y - 0.6) * k); tag(pt, si, sw, 12); }
+    rigid(at(new T.TorusGeometry(0.17, 0.05, 8, 16), V(HC.x - 0.82, J.headBase.y + 0.38, 0), [1, 1, 1], [0, Math.PI / 2, 0.6]), 13, 23);
   }
-  if (id === 'aerion') { hair(0.16, 0.55, 0); eyes(); }
-  if (id === 'flux') { hair(0.2, 0, 0.35); eyes(); }
+  if (id === 'aerion') { hair(0.16, 0.55, 0); eyes(); shell((x, y, z, pt) => pt === 8 && y > kn.y - 0.1 && y < kn.y + 0.28, () => 0.07); }
+  if (id === 'flux') { hair(0.2, 0, 0.35); eyes(); shell((x, y, z, pt) => knee(x, y, z, pt, 0.42), () => 0.07); }
   return out;
 }
+
+// Graven's gravity stones: faceted rock shards, dark and lit by the scene, with a violet glow in the cracks
+const ROCK_GEO = [0, 1, 2].map((seed) => {
+  const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, v = V();
+  const h = (x, y, z) => { const t = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed * 4.1) * 43758.5453; return t - Math.floor(t); };
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 0.72 + 0.5 * h(Math.round(v.x * 50), Math.round(v.y * 50), Math.round(v.z * 50)); v.multiplyScalar(k); v.y *= 1.25; p.setXYZ(i, v.x, v.y, v.z); }
+  g.computeVertexNormals(); g.userData.own = false; return g; // faceted (flat shaded), shared: never disposed per hero
+});
+const ROCK_MAT = new T.MeshStandardMaterial({ color: col('#3a3046'), roughness: 0.78, metalness: 0.1, emissive: col('#9b4dff'), emissiveIntensity: 0.35, flatShading: true });
 
 class Hero {
   constructor(f) {
     this.id = f.id; this.beast = !!f.beast; this.f = f;
     const D = A.palette(f), B = A.BUILD(f), sk = A.skel(f, A.POSE.idle, true), s = sk.s;
     this.D = D; this.B = B; this.s = s;
-    const m = this.m = heroMats(f);
+    const m = this.m = heroMats(f, !!BODY && !A.palette(f).tube);
     const g = this.g = new T.Group();
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const L = { th: dist(sk.hf, sk.k1), sh: dist(sk.k1, sk.f1), ua: dist(sk.sh, sk.e1), fa: dist(sk.e1, sk.h1) };
@@ -483,9 +602,9 @@ class Hero {
       const m = this.m, g = this.g;
       if (this.id === 'volt') { this.hglow = [mesh(SPH, m.glow, false), mesh(SPH, m.glow, false)]; this.hglow.forEach(o => g.add(o)); }
       if (this.id === 'kitsune') { this.blade = mesh(BOX, m.blade); g.add(this.blade); this.scarf = this.ribbon(6, 2, m.belt); }
-      if (this.id === 'graven') { this.stones = []; for (let i = 0; i < 5; i++) { const o = mesh(ICO, m.glowSoft, false); g.add(o); this.stones.push(o); } }
+      if (this.id === 'graven') { this.stones = []; for (let i = 0; i < 5; i++) { const o = mesh(ROCK_GEO[i % ROCK_GEO.length], ROCK_MAT, true); g.add(o); this.stones.push(o); } }
       if (this.id === 'flux') { this.rocks = []; for (let i = 0; i < 6; i++) { const o = mesh(DODE, m.rock); g.add(o); this.rocks.push(o); } }
-      if (D.cape) this.cape = this.ribbon(8, 9, m.cape);
+      if (D.cape) this.cape = this.ribbon(15, 13, m.cape);
       this.aura = new T.PointLight(col(D.accent), 0, 420, 2); g.add(this.aura);
       return;
     }
@@ -574,7 +693,7 @@ class Hero {
     // extras
     if (this.id === 'volt') { this.hglow = [mesh(SPH, m.glow, false), mesh(SPH, m.glow, false)]; this.hglow.forEach(o => g.add(o)); }
     if (this.id === 'kitsune') { this.blade = mesh(BOX, m.blade); g.add(this.blade); this.scarf = this.ribbon(6, 2, m.belt); }
-    if (this.id === 'graven') { this.stones = []; for (let i = 0; i < 5; i++) { const o = mesh(ICO, m.glowSoft, false); g.add(o); this.stones.push(o); } }
+    if (this.id === 'graven') { this.stones = []; for (let i = 0; i < 5; i++) { const o = mesh(ROCK_GEO[i % ROCK_GEO.length], ROCK_MAT, true); g.add(o); this.stones.push(o); } }
     if (this.id === 'flux') { this.rocks = []; for (let i = 0; i < 6; i++) { const o = mesh(DODE, m.rock); g.add(o); this.rocks.push(o); } }
     if (D.cape) this.cape = this.ribbon(8, 9, m.cape);
     this.aura = new T.PointLight(col(D.accent), 0, 420, 2); g.add(this.aura);
@@ -707,17 +826,17 @@ class Hero {
       const hd = limbs[1].h.clone().normalize();
       this.blade.position.copy(fist1).addScaledVector(hd, 34 * s); basis(this.blade, hd, V().crossVectors(ZAX, hd)); this.blade.scale.set(62 * s, 3.2 * s, 1.2 * s);
     }
-    if (this.stones) this.stones.forEach((o, i) => { const a = G.tick * 0.03 + i * 1.256, c = hip.clone().addScaledVector(U, TL * 0.8); o.position.set(c.x + Math.cos(a) * 62 * s, c.y + Math.sin(a * 2) * 10 * s, c.z + Math.sin(a) * 62 * s); o.scale.setScalar(6 * s); o.rotation.set(a, a * 1.3, 0); });
+    if (this.stones) this.stones.forEach((o, i) => { const a = G.tick * 0.03 + i * 1.256, c = hip.clone().addScaledVector(U, TL * 0.8); o.position.set(c.x + Math.cos(a) * 62 * s, c.y + Math.sin(a * 2) * 10 * s, c.z + Math.sin(a) * 62 * s); o.scale.setScalar((5.5 + (i % 3)) * s); o.rotation.set(a * 1.7 + i, a * 1.3, a * 0.6); });
     if (this.rocks) { const on = f.rockArm || f.beast; this.rocks.forEach((o, i) => { o.visible = !!on; const a = i * 1.05; o.position.copy(fist1).add(V(Math.cos(a) * 9 * s, Math.sin(a) * 9 * s, Math.sin(a * 2) * 7 * s)); o.scale.setScalar((f.rockArm ? 11 : 7) * s); o.rotation.set(a, a * 2, 0); }); }
     // cape / scarf: the engine's cloth chain gives the centre line
     if (this.cape && !this.portrait) this.drapeCape(f, sk, ox, oy, F, U, Sd, depth, width);
     if (this.scarf && !this.portrait) this.drapeScarf(f, sk, ox, oy);
     // hit flash and super-ready aura
-    const fl = f.flashT > 0 ? 0.55 : 0;
+    const fl = hitFlash(f); // [vfx]
     for (const mt of this.m.mats) if (mt !== this.m.torso && mt !== this.m.rock) mt.emissive.setScalar(fl);
     this.m.torso.emissiveIntensity = 2.2 + fl * 3;
     this.aura.position.copy(hip).addScaledVector(U, TL * 0.7).addScaledVector(ZAX, 60);
-    this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : (f.flashT > 0 ? 1.2e5 : 0);
+    this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : (f.flashT > 0 ? 0.4e5 : 0); // [vfx] was 1.2e5: lit the hit fighter white
   }
   // ---- realistic body: one skinned mesh (body + gear), 12 bones driven by the 2D skeleton
   buildHuman(f, sk, L) {
@@ -736,22 +855,22 @@ class Hero {
     body.setAttribute('skinIndex', new T.BufferAttribute(BODY.si.slice(), 4)); body.setAttribute('skinWeight', new T.BufferAttribute(BODY.sw.slice(), 4, true));
     body.setAttribute('part', new T.BufferAttribute(BODY.part.slice(), 1));
     const geos = [body];
-    for (const gp of heroGear(this.beast ? 'beast' : id, J0, k, { pos, nrm: body.attributes.normal.array })) {
-      let g = gp.geo; for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
-      const m = g.attributes.position.count;
-      g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(m * 4).map((_, i) => i % 4 ? 0 : gp.bone), 4));
-      g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(m * 4).map((_, i) => i % 4 ? 0 : 255), 4, true));
-      g.setAttribute('part', new T.BufferAttribute(new Uint8Array(m).fill(gp.part), 1));
-      if (g.index.array.constructor !== body.index.array.constructor) g.setIndex(new T.BufferAttribute(Uint16Array.from(g.index.array), 1));
-      geos.push(g);
+    for (const g of heroGear(this.beast ? 'beast' : id, J0, k, { pos, nrm: body.attributes.normal.array })) geos.push(g);
+    // open-hand morph (relative): fists open for blasts and when hurt
+    for (const g of geos) {
+      const m = new Float32Array(g.attributes.position.count * 3);
+      if (g === body && VB.open) { const o = VB.open; for (let j = 0; j < o.idx.length; j++) { const i = o.idx[j]; m[i * 3] = o.d[j * 3] * k; m[i * 3 + 1] = o.d[j * 3 + 1] * k; m[i * 3 + 2] = o.d[j * 3 + 2] * k; } }
+      g.morphAttributes.position = [new T.BufferAttribute(m, 3)]; g.morphTargetsRelative = true;
     }
     const merged = geos.length > 1 ? T.mergeGeometries(geos) : body;
+    merged.morphTargetsRelative = true; // mergeGeometries drops this flag; without it the hand morph collapses the body
     const [rg, mt] = ZONE_ROUGH[ck];
     const mat = this.cmat = costumeMaterial(ck, D, J0, k, { rough: rg, metal: mt, clearcoat: (id === 'volt' || id === 'graven') ? 0.6 : id === 'warden' ? 0.2 : 0, sheen: (id === 'aerion' || id === 'flux' || id === 'kitsune') ? 0.5 : 0.15 });
     this.m.mats.push(mat);
     const sm = this.body = new T.SkinnedMesh(merged, mat);
     sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false;
-    const restAt = [J.pelvis, J.neck, J.shoulder1, J.elbow1, J.hip1, J.knee1, J.shoulder2, J.elbow2, J.hip2, J.knee2, J.ankle1, J.ankle2];
+    const restAt = [J.pelvis, J.neck, J.shoulder1, J.elbow1, J.hip1, J.knee1, J.shoulder2, J.elbow2, J.hip2, J.knee2, J.ankle1, J.ankle2, J.chest, ...Anim.extraRest(J, k)];
+    this.openAmt = 0;
     const bones = this.bones = restAt.map(p => { const b = new T.Bone(); b.position.copy(p); sm.add(b); return b; });
     this.rig = new T.Group(); this.rig.add(sm); this.g.add(this.rig);
     sm.updateMatrixWorld(true); sm.bind(new T.Skeleton(bones));
@@ -759,35 +878,51 @@ class Hero {
     this.lift = 0; const fk = this.fk(f, sk);
     this.lift = (J0.ankle1.y - VB.sole) * k - Math.min(fk[1].an.y, fk[2].an.y);
     this.torsoLen = J.neck.y - J.pelvis.y;
+    this.ankleH = (J0.ankle1.y - VB.sole) * k; this.anim = Anim.createAnimState(this);
   }
   fk(f, sk) {
     const face = f.face, J = this.J, len = this.len, lift = this.lift;
     const Lp = (p) => V(p[0] * face, -p[1] + lift, 0), dir = (a, b) => V((b[0] - a[0]) * face, -(b[1] - a[1]), 0).normalize();
-    const hip = Lp(sk.hip), nk = Lp(sk.nk), U = nk.clone().sub(hip).normalize(), yaw = 0.56;
-    const F = V(U.y, -U.x, 0).multiplyScalar(Math.cos(yaw)).addScaledVector(ZAX, Math.sin(yaw)).normalize();
-    const o = new T.Object3D(); basis(o, F, U); const qT = o.quaternion.clone();
-    const out = { hip, U, F, qT };
+    const hip = Lp(sk.hip), nk = Lp(sk.nk), U = nk.clone().sub(hip).normalize();
+    const fr = (u, yaw) => { const F = V(u.y, -u.x, 0).multiplyScalar(Math.cos(yaw)).addScaledVector(ZAX, Math.sin(yaw)).normalize(); const o = new T.Object3D(); basis(o, F, u); return [F, o.quaternion.clone()]; };
+    // hips stay nearer upright and turned more side-on; the chest takes the lean, breathes, and twists into strikes
+    this.twist = Anim.twist(this, f, sk); // coil, strike with the striking arm's shoulder, open up on win
+    const Uh = V(0, 1, 0).lerp(U, 0.45).normalize();
+    const [, qP] = fr(Uh, 0.42);
+    const [F, qC0] = fr(U, 0.56 - this.twist * 0.3);
+    const br = this.portrait ? 0 : Math.sin(G.tick * 0.06 + (f.i || 0) * 2) * (f.st === 'idle' || f.st === 'walk' ? 1 : 0.3);
+    const qC = qC0.clone().multiply(new T.Quaternion().setFromAxisAngle(ZAX, br * 0.025));
+    const chest = J.chest.clone().sub(J.pelvis).applyQuaternion(qP).add(hip); chest.y += br * 0.04 * this.k;
+    const qT = qC;
+    const out = { hip, U, F, qT, qP, chest };
     const src = { 1: [sk.sh, sk.e1, sk.h1, sk.hf, sk.k1, sk.f1], 2: [sk.sh2, sk.e2, sk.h2, sk.hb, sk.k2, sk.f2] };
     for (const s of [1, 2]) {
       const [a, e, h, hf, kk, ff] = src[s];
-      const sh = J['shoulder' + s].clone().sub(J.pelvis).applyQuaternion(qT).add(hip);
-      const dE = dir(a, e), dH = dir(e, h), hp = J['hip' + s].clone().sub(J.pelvis).applyQuaternion(qT).add(hip), dK = dir(hf, kk), dF = dir(kk, ff);
+      const sh = J['shoulder' + s].clone().sub(J.chest).applyQuaternion(qC).add(chest);
+      // limbs get depth: elbows and hands tuck toward the centre line, the lead knee turns out a little
+      const sz = s === 1 ? 1 : -1, dep = (d, z) => { d.z = z; return d.normalize(); };
+      const dE = dep(dir(a, e), -sz * 0.28), dH = dep(dir(e, h), -sz * 0.16), hp = J['hip' + s].clone().sub(J.pelvis).applyQuaternion(qP).add(hip), dK = dep(dir(hf, kk), sz * 0.08), dF = dir(kk, ff);
       const el = sh.clone().addScaledVector(dE, len.ua), wr = el.clone().addScaledVector(dH, len.fa);
       const kn = hp.clone().addScaledVector(dK, len.th), an = kn.clone().addScaledVector(dF, len.sh);
       out[s] = { sh, el, wr, hp, kn, an, dE, dH, dK, dF };
     }
-    out.neck = J.neck.clone().sub(J.pelvis).applyQuaternion(qT).add(hip);
+    out.neck = J.neck.clone().sub(J.chest).applyQuaternion(qC).add(chest);
     const hU = dir(sk.nk, sk.hd); out.hU = hU;
     return out;
   }
   updateHuman(f, pose, ox, oy) {
+    if (Anim.between(this.anim, this, f)) return; // no new engine step: interpolate the last two
     const sk = A.skel(f, pose, !!this.portrait), face = f.face, k = this.k, B = this.bones, s = this.s;
     this.rig.position.set(ox, GROUND - oy, 0); this.rig.scale.set(face, 1, 1);
     const P = this.fk(f, sk);
+    Anim.shapePose(this.anim, this, f, P, ox, oy); // lean, recoil, landing squash, look-at
     const m1 = new T.Matrix4(), m2 = new T.Matrix4();
     const frame = (y, m) => { const z = V(0, 0, 1).addScaledVector(y, -y.z).normalize(); m.makeBasis(V().crossVectors(y, z), y, z); return m; };
     const limbQ = (r, d, q) => q.setFromRotationMatrix(frame(d, m2).multiply(frame(r, m1).transpose()));
-    B[0].position.copy(P.hip); B[0].quaternion.copy(P.qT);
+    B[0].position.copy(P.hip); B[0].quaternion.copy(P.qP);
+    B[12].position.copy(P.chest); B[12].quaternion.copy(P.qT);
+    const mv = f.move, openT = (f.st === 'super' || (mv && (mv.proj || mv.beam) && f.st === 'attack')) ? 1 : (f.st === 'hit' || f.st === 'down' || f.st === 'ko') ? 0.55 : 0;
+    this.openAmt += (openT - this.openAmt) * 0.3; this.body.morphTargetInfluences[0] = this.openAmt;
     const ho = new T.Object3D(), hU = P.hU, hF = V(hU.y, -hU.x, 0).multiplyScalar(Math.cos(0.4)).addScaledVector(ZAX, Math.sin(0.4));
     basis(ho, hF, hU); B[1].position.copy(P.neck); B[1].quaternion.copy(ho.quaternion);
     for (const sd of [1, 2]) {
@@ -797,9 +932,8 @@ class Hero {
       B[o + 2].position.copy(L.hp); limbQ(R.th, L.dK, B[o + 2].quaternion);
       B[o + 3].position.copy(L.kn); limbQ(R.sh, L.dF, B[o + 3].quaternion);
       const fb = B[sd === 1 ? 10 : 11]; fb.position.copy(L.an);
-      const air = Math.min(1, Math.max(0, (L.an.y - oy - this.J.ankle1.y * 0 - 1.6 * k) / (3 * k)));
-      fb.quaternion.identity().slerp(B[o + 3].quaternion, air);
     }
+    Anim.secondary(this.anim, this, f, P, ox, oy); // feet, ponytail, ears, hit-stop shudder
     // world-space anchors for effects and gear that is not part of the body
     const Wd = (l) => V(ox + face * l.x, GROUND - oy + l.y, l.z), Wv = (d) => V(face * d.x, d.y, d.z);
     const fist1 = Wd(P[1].wr.clone().addScaledVector(P[1].dH, 0.5 * k * this.rF)), fist2 = Wd(P[2].wr.clone().addScaledVector(P[2].dH, 0.5 * k * this.rF));
@@ -810,34 +944,47 @@ class Hero {
       const hd = Wv(P[1].dH);
       this.blade.position.copy(fist1).addScaledVector(hd, 34 * s); basis(this.blade, hd, V().crossVectors(ZAX, hd)); this.blade.scale.set(62 * s, 3.2 * s, 1.2 * s);
     }
-    if (this.stones) this.stones.forEach((o, i) => { const a = G.tick * 0.03 + i * 1.256, c = hip.clone().addScaledVector(U, TL * 0.8); o.position.set(c.x + Math.cos(a) * 62 * s, c.y + Math.sin(a * 2) * 10 * s, c.z + Math.sin(a) * 62 * s); o.scale.setScalar(6 * s); o.rotation.set(a, a * 1.3, 0); });
+    if (this.stones) this.stones.forEach((o, i) => { const a = G.tick * 0.03 + i * 1.256, c = hip.clone().addScaledVector(U, TL * 0.8); o.position.set(c.x + Math.cos(a) * 62 * s, c.y + Math.sin(a * 2) * 10 * s, c.z + Math.sin(a) * 62 * s); o.scale.setScalar((5.5 + (i % 3)) * s); o.rotation.set(a * 1.7 + i, a * 1.3, a * 0.6); });
     if (this.rocks) { const on = f.rockArm || f.beast; this.rocks.forEach((o, i) => { o.visible = !!on; const a = i * 1.05; o.position.copy(fist1).add(V(Math.cos(a) * 9 * s, Math.sin(a) * 9 * s, Math.sin(a * 2) * 7 * s)); o.scale.setScalar((f.rockArm ? 11 : 7) * s); o.rotation.set(a, a * 2, 0); }); }
-    if (this.cape && !this.portrait) this.drapeCape(f, sk, ox, oy, F, U, Sd, 1.25 * k, this.J.shoulder1.z * 1.15);
+    this.bodyC = Wd(P.hip.clone().lerp(P.chest, 0.6));
+    if (this.cape && !this.portrait) this.drapeCape(f, sk, ox, oy, F, U, Sd, 1.25 * k, this.J.shoulder1.z * 1.15, Wd(P.neck));
     if (this.scarf && !this.portrait) this.drapeScarf(f, sk, ox, oy);
-    const u = this.cmat.userData.u, fl = f.flashT > 0 ? 0.55 : 0;
+    const u = this.cmat.userData.u, fl = hitFlash(f); // [vfx]
     u.uFlash.value = fl; u.uTime.value = G.tick / 60; u.uGlow.value = 2.2 + (f.meter >= 100 ? Math.sin(G.tick * 0.15) * 0.8 : 0);
     for (const mt of this.m.mats) if (mt !== this.cmat && mt.emissive) mt.emissive.setScalar(fl);
     this.aura.position.copy(hip).addScaledVector(U, TL * 0.7).addScaledVector(ZAX, 60);
-    this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : (f.flashT > 0 ? 1.2e5 : 0);
+    this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : (f.flashT > 0 ? 0.4e5 : 0); // [vfx] was 1.2e5: lit the hit fighter white
     this.fists = [fist1, fist2];
+    this.feet = [Wd(P[1].an), Wd(P[2].an)]; // anchors for kick trails
+    Anim.snapshot(this.anim, this);
   }
-  drapeCape(f, sk, ox, oy, F, U, Sd, depth, width) {
+  drapeCape(f, sk, ox, oy, F, U, Sd, depth, width, anchor) {
     const s = this.s, face = f.face, id = this.id;
     const n = 8, len = 16.5 * s;
     const anc = [ox + sk.nk[0] - 7 * s * face, oy + sk.nk[1] + 5 * s];
-    const pts = A.cloth(f, anc, n, len);
+    const pts = A.cloth(f, anc, n, len), m = pts.length;
     const o = this.cape, { rows, cols } = o.userData, pos = o.geometry.attributes.position.array;
     const back = V(-face, 0, 0);
+    // the engine's cloth chain gives the centre line; smooth it and hang it from the 3D neck
+    const cr = (a, b, c, d, t) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+    const at = (u) => { const i = Math.min(m - 2, Math.floor(u)), t = u - i, q = (j) => pts[Math.max(0, Math.min(m - 1, j))];
+      return V(cr(q(i - 1).x, q(i).x, q(i + 1).x, q(i + 2).x, t), GROUND - cr(q(i - 1).y, q(i).y, q(i + 1).y, q(i + 2).y, t), 0); };
+    const shift = anchor ? anchor.clone().sub(V(pts[0].x, GROUND - pts[0].y, 0)) : V(); shift.z = 0;
+    const p = V(), spread = id === 'graven' ? 6 : 4.6;
     for (let i = 0; i < rows; i++) {
-      const q = pts[Math.min(i, pts.length - 1)];
-      const c = V(q.x, GROUND - q.y, 0).addScaledVector(back, depth * 0.55);
-      const w = width * 0.92 + i * (id === 'graven' ? 6 : 4.6) * s;
+      const r = i / (rows - 1), ie = r * 7;
+      const c = at(r * (m - 1)).add(shift).addScaledVector(back, depth * 0.55);
+      const w = width * 0.92 + ie * spread * s;
       for (let j = 0; j < cols; j++) {
         const a = (j / (cols - 1)) * Math.PI;
-        const wave = Math.sin(G.tick * 0.08 + i * 0.7 + j) * i * 0.6 * s;
-        const p = c.clone().addScaledVector(ZAX, Math.cos(a) * w).addScaledVector(back, Math.sin(a) * w * 0.42 + wave);
-        if (i === rows - 1 && j % 2) p.y -= 8 * s;
-        pos.set([p.x, p.y, p.z], (i * cols + j) * 3);
+        const wave = Math.sin(G.tick * 0.08 + ie * 0.7 + j * 0.7) * ie * 0.6 * s + Math.sin(G.tick * 0.13 + j * 1.9 + ie) * ie * 0.25 * s;
+        p.copy(c).addScaledVector(ZAX, Math.cos(a) * w).addScaledVector(back, Math.sin(a) * w * 0.42 + wave);
+        if (i === rows - 1 && j % 2) p.y -= 6 * s;
+        if (this.bodyC) { // keep the cloth behind the body
+          const d = (p.x - this.bodyC.x) * back.x, need = depth * (0.85 - r * 0.35);
+          if (d < need) p.x += back.x * (need - d);
+        }
+        pos[(i * cols + j) * 3] = p.x; pos[(i * cols + j) * 3 + 1] = p.y; pos[(i * cols + j) * 3 + 2] = p.z;
       }
     }
     o.geometry.attributes.position.needsUpdate = true; o.geometry.computeVertexNormals(); o.geometry.computeBoundingSphere();
@@ -854,226 +1001,30 @@ class Hero {
 }
 
 // ------------------------------------------------------------------ arenas
-const stages = [new T.Group(), new T.Group()];
+const stages = [new T.Group(), new T.Group(), new T.Group()];
 stages.forEach(s => scene.add(s));
-const lights = [[], []];
-function facadeTex() { // concrete face with glass: colour map (overcast daylight)
-  return canvasTex(256, 512, (c, w, h) => {
-    c.fillStyle = '#6d7178'; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1500; i++) { const v = rnd(80, 130); c.fillStyle = `rgba(${v},${v},${v + 4},.25)`; c.fillRect(rnd(0, w), rnd(0, h), rnd(1, 5), rnd(1, 5)); }
-    for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 32) {
-      const v = rnd(38, 70), b = v + rnd(6, 16); c.fillStyle = `rgb(${v},${v + 4},${b})`; c.fillRect(x + 5, y + 5, 22, 22);
-      c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(x + 5, y + 5, 22, 5);
-      if (Math.random() < 0.05) { c.fillStyle = `hsl(38,45%,${rnd(55, 70)}%)`; c.fillRect(x + 7, y + 7, 18, 18); }
-    }
-    c.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 32) c.fillRect(0, y + 27, w, 5);
-  });
-}
-function windowTex(warm) {
-  return canvasTex(256, 512, (c, w, h) => {
-    c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 32) {
-      const floorLit = Math.random() < 0.75;
-      for (let x = 0; x < w; x += 32) {
-        if (!floorLit || Math.random() < 0.55) { c.fillStyle = 'rgb(10,10,16)'; c.fillRect(x + 6, y + 6, 20, 22); continue; }
-        const hue = warm ? (Math.random() < 0.75 ? 36 : 205) : (Math.random() < 0.75 ? 205 : 30), l = rnd(45, 72);
-        const g = c.createLinearGradient(0, y + 6, 0, y + 28); g.addColorStop(0, `hsl(${hue},${rnd(30, 70)}%,${l}%)`); g.addColorStop(1, `hsl(${hue},${rnd(30, 70)}%,${l * 0.6}%)`);
-        c.fillStyle = g; c.fillRect(x + 6, y + 6, 20, 22);
-      }
-    }
-  });
-}
-function neonSign(text, color, w = 512, h = 160) {
-  const t = canvasTex(w, h, (c) => {
-    c.clearRect(0, 0, w, h); c.font = `700 ${h * 0.7}px Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.shadowColor = color; c.shadowBlur = 24; c.fillStyle = color; c.fillText(text, w / 2, h / 2); c.shadowBlur = 0; c.fillStyle = '#fff'; c.globalAlpha = 0.65; c.fillText(text, w / 2, h / 2);
-  });
-  return new T.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, color: col('#ffffff').multiplyScalar(1.6), depthWrite: false });
-}
-function overcastSky() {
-  const t = canvasTex(2048, 1024, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#3e4855'); g.addColorStop(0.35, '#6c7886'); g.addColorStop(0.56, '#a3adb7'); g.addColorStop(0.62, '#8c96a1'); g.addColorStop(1, '#2a2e34');
-    c.fillStyle = g; c.fillRect(0, 0, w, h);
-    c.filter = 'blur(18px)';
-    for (let i = 0; i < 420; i++) { const y = Math.pow(Math.random(), 1.4) * h * 0.58, l = rnd(28, 62) + y / h * 40; c.fillStyle = `hsla(212,${rnd(6, 14)}%,${l}%,${rnd(0.18, 0.45)})`; c.beginPath(); c.ellipse(rnd(0, w), y, rnd(80, 380), rnd(20, 70), 0, 0, 7); c.fill(); }
-    c.filter = 'none';
-    const sg = c.createRadialGradient(w * 0.68, h * 0.3, 10, w * 0.68, h * 0.3, 260); sg.addColorStop(0, 'rgba(235,240,245,.55)'); sg.addColorStop(1, 'rgba(235,240,245,0)'); c.fillStyle = sg; c.fillRect(0, 0, w, h);
-  });
-  return new T.Mesh(new T.SphereGeometry(40000, 48, 24), new T.MeshBasicMaterial({ map: t, side: T.BackSide, fog: false, depthWrite: false }));
-}
-function skyDome(top, mid, bottom, stars) {
-  const t = canvasTex(1024, 512, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, top); g.addColorStop(0.45, mid); g.addColorStop(0.62, bottom); g.addColorStop(1, '#000');
-    c.fillStyle = g; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < stars; i++) { c.fillStyle = `rgba(255,255,255,${rnd(0.2, 0.9)})`; const r = Math.random() < 0.05 ? 1.6 : 0.8; c.fillRect(rnd(0, w), rnd(0, h * 0.55), r, r); }
-  });
-  const m = new T.Mesh(new T.SphereGeometry(40000, 48, 24), new T.MeshBasicMaterial({ map: t, side: T.BackSide, fog: false, depthWrite: false }));
-  return m;
-}
-function floorTex(kind) {
-  return canvasTex(1024, 1024, (c, w, h) => {
-    if (kind === 'roof') {
-      c.fillStyle = '#3c3f44'; c.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 256) for (let x = 0; x < w; x += 256) { const v = rnd(-10, 10); c.fillStyle = `rgb(${86 + v},${89 + v},${94 + v})`; c.fillRect(x + 3, y + 3, 250, 250); }
-      for (let i = 0; i < 9000; i++) { const v = rnd(60, 130); c.fillStyle = `rgba(${v},${v},${v},${rnd(0.08, 0.25)})`; c.fillRect(rnd(0, w), rnd(0, h), rnd(1, 3), rnd(1, 3)); }
-      c.filter = 'blur(10px)'; for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(20,22,26,${rnd(0.1, 0.3)})`; c.beginPath(); c.ellipse(rnd(0, w), rnd(0, h), rnd(30, 140), rnd(20, 70), rnd(0, 3), 0, 7); c.fill(); } c.filter = 'none';
-      for (let i = 0; i < 3000; i++) { c.fillStyle = `rgba(0,0,0,${rnd(0.05, 0.2)})`; c.fillRect(rnd(0, w), rnd(0, h), rnd(1, 4), rnd(1, 4)); }
-      c.strokeStyle = 'rgba(255,61,110,.0)';
-    } else {
-      c.fillStyle = '#2b3442'; c.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 256) for (let x = 0; x < w; x += 256) {
-        const v = rnd(-8, 8); c.fillStyle = `rgb(${46 + v},${56 + v},${70 + v})`; c.fillRect(x + 3, y + 3, 250, 250);
-        c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 2; c.strokeRect(x + 20, y + 20, 216, 216);
-        c.fillStyle = 'rgba(0,0,0,.35)'; for (const [a, b] of [[30, 30], [226, 30], [30, 226], [226, 226]]) { c.beginPath(); c.arc(x + a, y + b, 5, 0, 7); c.fill(); }
-      }
-      for (let i = 0; i < 400; i++) { c.strokeStyle = `rgba(255,255,255,${rnd(0.02, 0.07)})`; c.beginPath(); const x = rnd(0, w), y = rnd(0, h); c.moveTo(x, y); c.lineTo(x + rnd(-60, 60), y + rnd(-3, 3)); c.stroke(); }
-    }
-  });
-}
-function puddleAlpha() {
-  return canvasTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
-    c.filter = 'blur(14px)';
-    for (let i = 0; i < 26; i++) { c.fillStyle = `rgb(${rnd(60, 120)},${rnd(60, 120)},${rnd(60, 120)})`; c.beginPath(); c.ellipse(rnd(0, w), rnd(0, h), rnd(30, 120), rnd(14, 50), rnd(0, 3), 0, 7); c.fill(); }
-  }, false);
-}
-
-function buildRoof() {
-  const S = stages[0];
-  S.add(overcastSky());
-  const moon = new T.Mesh(new T.CircleGeometry(700, 48), new T.MeshBasicMaterial({ color: col('#ffe9f4').multiplyScalar(1.6), toneMapped: false, fog: false }));
-  moon.position.set(4200, 5200, -30000);
-  const halo = new T.Mesh(new T.CircleGeometry(2200, 48), new T.MeshBasicMaterial({ map: canvasTex(256, 256, (c) => { const g = c.createRadialGradient(128, 128, 30, 128, 128, 128); g.addColorStop(0, 'rgba(255,170,210,.55)'); g.addColorStop(1, 'rgba(255,120,190,0)'); c.fillStyle = g; c.fillRect(0, 0, 256, 256); }), transparent: true, depthWrite: false, fog: false, toneMapped: false }));
-  halo.position.set(4200, 5200, -30010);
-  // wet roof: a mirror under a puddled surface
-  const fw = 12000, fd = 4200;
-  const mirror = new T.Reflector(new T.PlaneGeometry(fw, fd), { textureWidth: 1024, textureHeight: 512, color: 0x50545c, clipBias: 0.003 });
-  mirror.rotation.x = -Math.PI / 2; mirror.position.set(STAGE_W / 2, -0.5, -fd / 2 + 2600); S.add(mirror);
-  const ft = floorTex('roof'); ft.wrapS = ft.wrapT = T.RepeatWrapping; ft.repeat.set(fw / 600, fd / 600);
-  const pa = puddleAlpha(); pa.wrapS = pa.wrapT = T.RepeatWrapping; pa.repeat.set(fw / 1400, fd / 1400);
-  const floor = new T.Mesh(new T.PlaneGeometry(fw, fd), new T.MeshStandardMaterial({ map: ft, alphaMap: pa, transparent: true, opacity: 0.9, roughness: 0.42, metalness: 0.1 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(STAGE_W / 2, 0, -fd / 2 + 2600); floor.receiveShadow = true; S.add(floor);
-  // parapet + rail behind the fight
-  const wallM = new T.MeshStandardMaterial({ color: col('#6b6e73'), roughness: 0.9, bumpMap: BRUSHED, bumpScale: 0.3 });
-  const wall = mesh(new T.BoxGeometry(fw, 46, 40), wallM); wall.position.set(STAGE_W / 2, 23, -520); S.add(wall);
-  const railM = new T.MeshStandardMaterial({ color: col('#555a6a'), roughness: 0.35, metalness: 0.8 });
-  const rail = mesh(new T.BoxGeometry(fw, 5, 5), railM); rail.position.set(STAGE_W / 2, 120, -520); S.add(rail);
-  for (let x = -4000; x < 6000; x += 180) { const p = mesh(new T.BoxGeometry(5, 74, 5), railM); p.position.set(x, 83, -520); S.add(p); }
-  const strip = new T.Mesh(new T.BoxGeometry(fw, 3, 3), new T.MeshStandardMaterial({ color: col('#2b2d31'), roughness: 0.5, metalness: 0.6 })); strip.position.set(STAGE_W / 2, 47, -498); S.add(strip);
-  // rooftop clutter
-  const metalM = new T.MeshStandardMaterial({ color: col('#4a4f5e'), roughness: 0.45, metalness: 0.6, bumpMap: BRUSHED, bumpScale: 0.2 });
-  for (const [x, z, w, h, d] of [[-120, -560, 220, 120, 160], [2250, -520, 260, 150, 180], [480, -900, 160, 90, 140], [1650, -880, 300, 110, 160]]) { const b = mesh(new T.BoxGeometry(w, h, d), metalM); b.position.set(x, h / 2, z); S.add(b); }
-  const tower = new T.Group(); const tankM = new T.MeshStandardMaterial({ color: col('#5a3b2c'), roughness: 0.85 });
-  const tank = mesh(new T.CylinderGeometry(120, 120, 220, 28), tankM); tank.position.y = 330; tower.add(tank);
-  const roofc = mesh(new T.ConeGeometry(130, 80, 28), tankM); roofc.position.y = 480; tower.add(roofc);
-  for (const [a, b] of [[-80, -80], [80, -80], [-80, 80], [80, 80]]) { const l = mesh(new T.CylinderGeometry(6, 6, 220, 8), railM); l.position.set(a, 110, b); tower.add(l); }
-  tower.position.set(250, 0, -1300); S.add(tower);
-  // antenna with a blinking light
-  const ant = mesh(new T.CylinderGeometry(4, 8, 600, 8), railM); ant.position.set(2600, 300, -1100); S.add(ant);
-  const blink = new T.Mesh(new T.SphereGeometry(10, 12, 8), new T.MeshBasicMaterial({ color: col('#ff2030').multiplyScalar(3), toneMapped: false })); blink.position.set(2600, 610, -1100); S.add(blink);
-  S.userData.blink = blink;
-  // billboard
-  const bb = new T.Group();
-  const frame = mesh(new T.BoxGeometry(900, 320, 20), new T.MeshStandardMaterial({ color: col('#1a1622'), roughness: 0.6 })); bb.add(frame);
-  const sign = new T.Mesh(new T.PlaneGeometry(860, 280), new T.MeshStandardMaterial({ roughness: 0.7, map: canvasTex(1024, 330, (c, w, h) => { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#24344a'); g.addColorStop(1, '#53657a'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.font = '700 200px Impact, sans-serif'; c.fillStyle = '#d9dde2'; c.textBaseline = 'middle'; c.fillText('NOVA', 60, h / 2 + 10); c.fillStyle = '#c2452f'; c.fillRect(620, 70, 340, 18); c.font = '600 54px sans-serif'; c.fillStyle = '#d9dde2'; c.fillText('HARBOR POWER', 600, 190); }) })); sign.position.z = 12; bb.add(sign);
-  for (const x of [-300, 300]) { const l = mesh(new T.BoxGeometry(14, 700, 14), railM); l.position.set(x, -500, -10); bb.add(l); }
-  bb.position.set(3300, 760, -2600); bb.rotation.y = -0.35; S.add(bb);
-  // city
-  const warm = windowTex(true), facade = facadeTex();
-  for (let i = 0; i < 140; i++) {
-    const z = -2600 - Math.pow(Math.random(), 0.8) * 14000, x = rnd(-9000, 11000) + (-z) * (Math.random() - 0.5) * 0.4, w = rnd(400, 1100), d = rnd(400, 1000);
-    const tall = Math.random() < 0.12, top = tall ? rnd(900, 3200) : rnd(-1400, 300), base = -4000, h = top - base;
-    const t = warm.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.max(1, Math.round(w / 300)), Math.max(1, Math.round(h / 520))); t.needsUpdate = true;
-    const fcl = facade.clone(); fcl.wrapS = fcl.wrapT = T.RepeatWrapping; fcl.repeat.copy(t.repeat); fcl.needsUpdate = true;
-    const tone = rnd(0.75, 1.15);
-    const m = new T.MeshStandardMaterial({ color: col('#ffffff').multiplyScalar(tone), map: fcl, roughness: 0.75, metalness: 0.15, emissive: col('#ffd9a0'), emissiveMap: t, emissiveIntensity: rnd(0.03, 0.09) });
-    const b = new T.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, base + h / 2, z); S.add(b);
-    const h0 = h, x0 = x, w0 = w, d0 = d; { const h = top, x = x0, w = w0, d = d0;
-    if (false) { const trim = new T.Mesh(BOX, new T.MeshBasicMaterial({ color: col(['#ff3d6e', '#3ff0e0', '#b06bff'][i % 3]).multiplyScalar(1.6), toneMapped: false })); trim.scale.set(w + 6, 14, d + 6); trim.position.set(x, h, z); S.add(trim); }
-    if (tall && Math.random() < 0.6) { const sp = new T.Mesh(new T.CylinderGeometry(4, 10, 500, 6), new T.MeshStandardMaterial({ color: col('#333') })); sp.position.set(x, h + 250, z); S.add(sp); const bl = new T.Mesh(new T.SphereGeometry(18, 8, 6), new T.MeshBasicMaterial({ color: col('#ff2030').multiplyScalar(2.5), toneMapped: false })); bl.position.set(x, h + 500, z); S.add(bl); } }
-  }
-  const signs = [['HYPER', '#b06bff', -1800, 500, -5200], ['24H', '#ff3d6e', 4300, 700, -6000], ['LUMEN', '#ffc83d', 1400, 1500, -8200], ['ARC', '#3ff0e0', -3800, 900, -7000]];
-  for (const [t, c, x, y, z] of signs.slice(0, 0)) { const p = new T.Mesh(new T.PlaneGeometry(t.length * 140, 220), neonSign(t, c)); p.position.set(x, y, z); S.add(p); }
-  // rain
-  const N = 1400, rp = new Float32Array(N * 6);
-  const rain = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(rp, 3)), new T.LineBasicMaterial({ color: col('#d8dee6'), transparent: true, opacity: 0.22, depthWrite: false }));
-  rain.frustumCulled = false; rain.userData.d = Array.from({ length: N }, () => ({ x: rnd(-1200, 1200), y: rnd(0, 1100), z: rnd(-700, 600), v: rnd(22, 34) }));
-  S.add(rain); S.userData.rain = rain;
-  // lights
-  const hemi = new T.HemisphereLight(col('#b4bfcc'), col('#2c2e33'), 1.15); S.add(hemi);
-  const moonL = new T.DirectionalLight(col('#e8eef5'), 1.9); moonL.position.set(-600, 1400, 900); moonL.castShadow = true;
-  setShadow(moonL); S.add(moonL); S.add(moonL.target); S.userData.key = moonL;
-  const front = new T.DirectionalLight(col('#d4dbe4'), 0.9); front.position.set(300, 500, 1600); S.add(front); S.add(front.target); S.userData.front = front;
-  const pink = new T.PointLight(col('#ffb070'), 1.6e5, 2600, 2); pink.position.set(-200, 420, -420); S.add(pink);
-  const cyan = new T.PointLight(col('#9cc4ff'), 2.2e5, 2600, 2); cyan.position.set(2200, 420, -420); S.add(cyan);
-  S.userData.rims = [pink, cyan];
-  S.userData.fog = new T.Fog(col('#7f8996'), 2600, 16000);
-}
 function setShadow(l) {
   l.shadow.mapSize.set(2048, 2048); const c = l.shadow.camera; c.left = -900; c.right = 900; c.top = 700; c.bottom = -200; c.near = 10; c.far = 5000; l.shadow.bias = -0.0004; l.shadow.normalBias = 1.2; l.shadow.radius = 4;
 }
-function buildForge() {
-  const S = stages[1];
-  S.add(skyDome('#000004', '#03061a', '#0a1236', 2600));
-  // planet with atmosphere
-  const ptex = canvasTex(1024, 512, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0b2a5c'); g.addColorStop(0.5, '#2a6fb8'); g.addColorStop(1, '#0b2a5c'); c.fillStyle = g; c.fillRect(0, 0, w, h);
-    c.filter = 'blur(6px)';
-    for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(255,255,255,${rnd(0.08, 0.45)})`; c.beginPath(); c.ellipse(rnd(0, w), rnd(0, h), rnd(30, 180), rnd(4, 14), 0, 0, 7); c.fill(); }
-    for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(30,90,60,${rnd(0.3, 0.6)})`; c.beginPath(); c.ellipse(rnd(0, w), rnd(h * 0.2, h * 0.8), rnd(30, 120), rnd(20, 60), rnd(0, 3), 0, 7); c.fill(); }
-  });
-  const planet = new T.Mesh(new T.SphereGeometry(9000, 96, 64), new T.MeshStandardMaterial({ map: ptex, roughness: 0.9, metalness: 0, emissive: col('#081430'), emissiveIntensity: 0.6, fog: false }));
-  planet.position.set(6000, -4200, -34000); planet.rotation.z = 0.35; S.add(planet); S.userData.planet = planet;
-  const atm = new T.Mesh(new T.SphereGeometry(9650, 96, 64), new T.ShaderMaterial({
-    uniforms: { c: { value: col('#5fb2ff') } }, side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false,
-    vertexShader: 'varying vec3 n;varying vec3 v;void main(){n=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);v=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
-    fragmentShader: 'uniform vec3 c;varying vec3 n;varying vec3 v;void main(){float i=pow(1.-abs(dot(n,v)),3.);gl_FragColor=vec4(c*i*2.2,i);}',
-  }));
-  atm.position.copy(planet.position); S.add(atm);
-  // deck
-  const fw = 12000, fd = 4200;
-  const mirror = new T.Reflector(new T.PlaneGeometry(fw, fd), { textureWidth: 1024, textureHeight: 512, color: 0x5a6070, clipBias: 0.003 });
-  mirror.rotation.x = -Math.PI / 2; mirror.position.set(STAGE_W / 2, -0.5, -fd / 2 + 2600); S.add(mirror);
-  const ft = floorTex('deck'); ft.wrapS = ft.wrapT = T.RepeatWrapping; ft.repeat.set(fw / 500, fd / 500);
-  const floor = new T.Mesh(new T.PlaneGeometry(fw, fd), new T.MeshStandardMaterial({ map: ft, transparent: true, opacity: 0.86, roughness: 0.32, metalness: 0.7, bumpMap: BRUSHED, bumpScale: 0.1 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(STAGE_W / 2, 0, -fd / 2 + 2600); floor.receiveShadow = true; S.add(floor);
-  const glowB = (c, k = 2.2) => new T.MeshBasicMaterial({ color: col(c).multiplyScalar(k), toneMapped: false });
-  for (const z of [-460, 420]) { const s = new T.Mesh(new T.BoxGeometry(fw, 3, 6), glowB('#4fb7ff')); s.position.set(STAGE_W / 2, 1, z); S.add(s); }
-  // hazard edge + rail
-  const hz = canvasTex(256, 32, (c) => { c.fillStyle = '#e8b500'; c.fillRect(0, 0, 256, 32); c.fillStyle = '#111'; for (let x = -32; x < 256; x += 32) { c.beginPath(); c.moveTo(x, 32); c.lineTo(x + 16, 0); c.lineTo(x + 32, 0); c.lineTo(x + 16, 32); c.closePath(); c.fill(); } });
-  hz.wrapS = T.RepeatWrapping; hz.repeat.set(fw / 200, 1);
-  const edge = mesh(new T.BoxGeometry(fw, 24, 30), new T.MeshStandardMaterial({ map: hz, roughness: 0.5, metalness: 0.3 })); edge.position.set(STAGE_W / 2, 12, -500); S.add(edge);
-  const railM = new T.MeshStandardMaterial({ color: col('#8a96aa'), roughness: 0.25, metalness: 0.9 });
-  const rail = mesh(new T.BoxGeometry(fw, 6, 6), railM); rail.position.set(STAGE_W / 2, 120, -510); S.add(rail);
-  for (let x = -4000; x < 6000; x += 200) { const p = mesh(new T.BoxGeometry(6, 100, 6), railM); p.position.set(x, 70, -510); S.add(p); }
-  // station structure: pylons, trusses, a distant ring
-  const hullM = new T.MeshStandardMaterial({ color: col('#3a4456'), roughness: 0.4, metalness: 0.8, bumpMap: BRUSHED, bumpScale: 0.2 });
-  for (const x of [-700, 900, 2700]) {
-    const py = mesh(new T.BoxGeometry(140, 1600, 140), hullM); py.position.set(x, 500, -1500); S.add(py);
-    for (let y = 0; y < 1500; y += 220) { const l = new T.Mesh(new T.BoxGeometry(146, 6, 146), glowB('#4fb7ff', 2.5)); l.position.set(x, y, -1500); S.add(l); }
-  }
-  for (const y of [1250, 1320]) { const tr = mesh(new T.BoxGeometry(6000, 26, 26), hullM); tr.position.set(1000, y, -1500); S.add(tr); }
-  for (let x = -2000; x < 4000; x += 140) { const d = mesh(new T.BoxGeometry(10, 100, 10), hullM); d.position.set(x, 1285, -1500); d.rotation.z = (x / 140) % 2 ? 0.7 : -0.7; S.add(d); }
-  const ring = new T.Mesh(new T.TorusGeometry(2600, 160, 16, 96), new T.MeshStandardMaterial({ color: col('#2a3346'), roughness: 0.5, metalness: 0.8, emissive: col('#ffffff'), emissiveMap: (() => { const t = windowTex(false); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(60, 2); return t; })(), emissiveIntensity: 1.2 }));
-  ring.position.set(-3500, 2600, -14000); ring.rotation.set(1.2, 0.3, 0); S.add(ring); S.userData.ring = ring;
-  // modules in the distance
-  const win = windowTex(false);
-  for (let i = 0; i < 26; i++) {
-    const w = rnd(300, 900), h = rnd(160, 500), d = rnd(300, 800), x = rnd(-7000, 9000), z = rnd(-6000, -14000);
-    const t = win.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.max(1, Math.round(w / 300)), Math.max(1, Math.round(h / 520))); t.needsUpdate = true;
-    const b = new T.Mesh(BOX, new T.MeshStandardMaterial({ color: col('#1c2433'), roughness: 0.5, metalness: 0.7, emissive: col('#ffffff'), emissiveMap: t, emissiveIntensity: 0.9 }));
-    b.scale.set(w, h, d); b.position.set(x, rnd(-1600, 600), z); S.add(b);
-  }
-  // lights
-  const hemi = new T.HemisphereLight(col('#7aa8ff'), col('#1a1a22'), 0.8); S.add(hemi);
-  const sun = new T.DirectionalLight(col('#fff1dc'), 2.2); sun.position.set(900, 1500, 1200); sun.castShadow = true; setShadow(sun); S.add(sun); S.add(sun.target); S.userData.key = sun;
-  const front = new T.DirectionalLight(col('#cfe3ff'), 0.6); front.position.set(-300, 400, 1600); S.add(front); S.add(front.target); S.userData.front = front;
-  const rimA = new T.PointLight(col('#4fb7ff'), 6e5, 2800, 2); rimA.position.set(-300, 450, -450); S.add(rimA);
-  const rimB = new T.PointLight(col('#ff9a3d'), 3.2e5, 2600, 2); rimB.position.set(2300, 380, -450); S.add(rimB);
-  S.userData.rims = [rimA, rimB];
-  S.userData.fog = new T.Fog(col('#050a1c'), 4000, 30000);
+// arena modules: each returns { group, key, front, rims, fog, envScene, envIntensity, exposure, bloom, tick, dispose }
+function adoptArena(i, st) {
+  const S = stages[i]; S.add(st.group);
+  Object.assign(S.userData, { arena: st, key: st.key, front: st.front, rims: st.rims, fog: st.fog, planet: st.planet, ring: st.ring });
 }
-buildRoof(); buildForge();
+const arenaCtx = () => ({ T, R, A, canvasTex, col, V, rnd, mesh, setShadow, mergeGeometries: T.mergeGeometries });
+function buildForge() { adoptArena(1, buildForgeArena(arenaCtx())); }
+adoptArena(0, buildRoofArena(arenaCtx())); buildForge(); adoptArena(2, buildNeonArena(arenaCtx()));
+// each stage in the pipeline's shape: arena modules supply their own lights/env/exposure/bloom; grades are set here
+const GRADES = {
+  roof: { lift: [0.01, 0.014, 0.022], gain: [1.0, 1.0, 1.02], shadows: [0.95, 1.0, 1.06], highlights: [1.04, 1.0, 0.96], saturation: 1.08, contrast: 0.18, vignette: 0.32 },
+  forge: { lift: [0.006, 0.01, 0.024], gain: [1.02, 1.0, 1.0], shadows: [0.94, 0.99, 1.08], highlights: [1.05, 1.0, 0.95], saturation: 1.1, contrast: 0.2, vignette: 0.36 },
+  neon: { lift: [0.012, 0.008, 0.02], gain: [1.02, 1.0, 1.02], shadows: [0.96, 0.98, 1.08], highlights: [1.05, 0.99, 1.0], saturation: 1.1, contrast: 0.16, vignette: 0.38 },
+};
+const STAGE_PIPE = [
+  Object.assign({ id: 'roof', fill: 0.5, rimStrength: 2.6, grade: GRADES.roof, contact: { color: '#0a0c12', opacity: 0.6 } }, stages[0].userData.arena),
+  Object.assign({ id: 'forge', fill: 0.45, rimStrength: 3.2, grade: GRADES.forge, contact: { color: '#04060c', opacity: 0.66 } }, stages[1].userData.arena),
+  Object.assign({ id: 'neon', fill: 0.75, rimStrength: 3.6, grade: GRADES.neon, contact: { color: '#06040a', opacity: 0.7 } }, stages[2].userData.arena),
+];
 
 // props (the throwable fuel tank and the plasma coil)
 const props = {
@@ -1113,9 +1064,11 @@ function placeCamera(cx, cy, z, shakeX = 0, shakeY = 0) {
 function useStage(i) {
   stages.forEach((s, k) => { s.visible = k === i; });
   scene.fog = stages[i].userData.fog;
+  pipe.setStage(STAGE_PIPE[i]);
 }
 function stageTick(i, cx) {
   const S = stages[i];
+  if (S.userData.arena) { S.userData.arena.tick(cx, G.tick); return; }
   for (const L of [S.userData.key, S.userData.front]) { L.target.position.set(cx, 120, 0); }
   S.userData.key.position.set(cx + (i ? 900 : -600), i ? 1500 : 1400, i ? 1200 : 900);
   S.userData.front.position.set(cx + 300, 500, 1600);
@@ -1128,54 +1081,14 @@ function stageTick(i, cx) {
     S.userData.planet.rotation.y += 0.00025; S.userData.ring.rotation.z += 0.0006;
   }
 }
-// ---- hit impacts: a flash of real light plus forked energy bolts at the contact point
-const impactLights = [0, 1, 2].map(() => { const l = new T.PointLight(0xffffff, 0, 1100, 2); scene.add(l); return l; });
-let ilNext = 0;
-const bolts = [], seenFx = new WeakSet();
+// ---- [vfx] hit impacts, particles, trails, beams and KO effects live in modules/vfx3d.js
+const seenFx = new WeakSet();
 const GLOW_TEX = canvasTex(128, 128, (c) => { const g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
-function boltMesh(x, y, color, size) {
-  const pos = [], idx = [];
-  const branch = (x0, y0, ang, len, w, depth) => {
-    let px = x0, py = y0; const n = 6;
-    for (let i = 1; i <= n; i++) {
-      const t = i / n, a = ang + (Math.random() - 0.5) * 1.1, step = len / n;
-      const nx = px + Math.cos(a) * step, ny = py + Math.sin(a) * step, ww = w * (1 - t * 0.8);
-      const ox = -Math.sin(a) * ww, oy = Math.cos(a) * ww, b = pos.length / 3;
-      pos.push(px + ox, py + oy, 0, px - ox, py - oy, 0, nx + ox * 0.7, ny + oy * 0.7, 0, nx - ox * 0.7, ny - oy * 0.7, 0);
-      idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-      if (depth < 1 && Math.random() < 0.35) branch(nx, ny, a + (Math.random() - 0.5) * 1.6, len * 0.45, ww * 0.7, depth + 1);
-      px = nx; py = ny;
-    }
-  };
-  const k = 5 + Math.floor(Math.random() * 3);
-  for (let i = 0; i < k; i++) branch(0, 0, (i / k) * Math.PI * 2 + Math.random() * 0.6, size * (0.6 + Math.random() * 0.7), 3.2, 0);
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col(color).lerp(col('#ffffff'), 0.45).multiplyScalar(3), toneMapped: false, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }));
-  m.position.set(x, y, 70); m.frustumCulled = false; scene.add(m);
-  const core = new T.Mesh(new T.PlaneGeometry(size * 0.7, size * 0.7), new T.MeshBasicMaterial({ map: GLOW_TEX, color: col(color).lerp(col('#ffffff'), 0.6).multiplyScalar(2.5), toneMapped: false, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
-  core.position.set(x, y, 72); scene.add(core);
-  bolts.push({ m, core, t: 0, life: 10 });
-}
+const vfx = createVFX({ T, scene, cam, R, A, col, V, GLOW_TEX });
 function impacts() {
-  let hit = null, n = 0;
-  for (const e of G.fx) {
-    if (seenFx.has(e)) continue; seenFx.add(e);
-    if (e.k === 'spark') { n++; if (!hit) hit = e; }
-    else if (e.k === 'blast' || e.k === 'shock') { hit = e; n += 10; }
-  }
-  if (hit && n >= 6) {
-    const x = hit.x, y = GROUND - hit.y, c = hit.col || '#ffffff', big = n >= 12 || hit.k !== 'spark';
-    const L = impactLights[ilNext++ % 3]; L.color.set(c).lerp(col('#ffffff'), 0.3); L.position.set(x, y, 160); L.intensity = big ? 9e5 : 5e5;
-    boltMesh(x, y, c, big ? 120 : 75);
-  }
-  for (const L of impactLights) L.intensity *= 0.72;
-  for (let i = bolts.length - 1; i >= 0; i--) {
-    const b = bolts[i]; b.t++; const k = 1 - b.t / b.life;
-    b.m.material.opacity = k; b.core.material.opacity = k * k; b.core.scale.setScalar(1 + b.t * 0.12); b.m.scale.setScalar(1 + b.t * 0.05);
-    if (b.t % 3 === 0) b.m.rotation.z += (Math.random() - 0.5) * 0.4;
-    if (b.t >= b.life) { scene.remove(b.m); scene.remove(b.core); b.m.geometry.dispose(); b.m.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); bolts.splice(i, 1); }
-  }
+  for (const e of G.fx) { if (seenFx.has(e)) continue; seenFx.add(e); vfx.onFx(e, null); }
 }
+let vfxLast = performance.now(), koSeen = false, wasFighting = false;
 const TITLE_POSES = ['power', 'win', 'intro', 'power', 'win', 'power', 'intro'];
 let titleF = null;
 function render() {
@@ -1183,12 +1096,13 @@ function render() {
   for (const k in props) props[k].visible = false;
   for (const h of heroes.values()) h.g.visible = false;
   if (fighting) {
-    useStage(G.stage);
-    const sx = (Math.random() - 0.5) * G.shake * 2, sy = (Math.random() - 0.5) * G.shake * 2;
-    placeCamera(G.cam.x, G.cam.y, G.cam.z, sx, sy);
-    stageTick(G.stage, G.cam.x);
-    for (const f of G.F) { const h = heroFor(f); h.g.visible = true; h.update(f, f.pose); }
+    useStage(Math.min(G.stage, stages.length - 1));
+    const [sx, sy] = vfx.shake(); window.PC3D.shake[0] = sx; window.PC3D.shake[1] = sy; // smooth shake, shared with the 2D overlay
+    const cm = Anim.camera(G.cam); placeCamera(cm.x, cm.y, cm.z, -sx, -sy); // camera blended between steps
+    stageTick(Math.min(G.stage, stages.length - 1), G.cam.x);
+    for (const f of G.F) { const h = heroFor(f); h.g.visible = true; h.update(f, f.pose); vfx.trail(f, h); }
     impacts();
+    if (G.over && !koSeen) { koSeen = true; const l = G.F.find(f => f.hp <= 0); if (l) vfx.onKO(l); } else if (!G.over) koSeen = false;
     const p = G.prop;
     if (p && p.alive) { const m = props[p.kind]; m.visible = true; m.position.set(p.x, GROUND - p.y, 0); if (m.userData.c) m.userData.c.rotation.y = G.tick * 0.08; }
     const S = G.sup;
@@ -1196,13 +1110,16 @@ function render() {
     else if (S && S.sky) { veil.material.color.set(0x78beff); veil.material.opacity = 0.55 * S.sky; }
     else veil.material.opacity = 0;
     veil.position.x = G.cam.x;
+    pipe.beforeRender(G.F.map(f => ({ x: f.x, y: GROUND - f.y, face: f.face, hero: heroFor(f) })), G.cam.x);
+    wasFighting = true;
   } else {
+    if (wasFighting) { vfx.clear(); wasFighting = false; }
     // title: the whole roster on the rooftop
-    useStage(G.stage);
+    useStage(Math.min(G.stage, stages.length - 1));
     if (!titleF) titleF = A.ROSTER.map((d, i) => { const f = A.mkFighter(0, i); f.grounded = true; f.face = i <= 3 ? 1 : -1; return f; });
     const z = 0.8, cx = STAGE_W / 2;
     placeCamera(cx + Math.sin(G.tick * 0.002) * 60, 20, z);
-    stageTick(G.stage, cx);
+    stageTick(Math.min(G.stage, stages.length - 1), cx);
     const xs = [0.08, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92];
     titleF.forEach((f, i) => {
       const h = heroFor(f, 'title' + i); h.g.visible = true;
@@ -1211,14 +1128,15 @@ function render() {
       h.update(f, pose);
     });
     veil.material.opacity = 0;
+    pipe.beforeRender(titleF.map((f, i) => ({ x: f.x, y: GROUND - f.y, face: f.face, hero: heroFor(f, 'title' + i) })), cx); // [PIPELINE]
   }
-  composer.render();
+  { const now = performance.now(); vfx.tick((now - vfxLast) / 1000); vfxLast = now; }
+  pipe.render();
 }
 
 // ------------------------------------------------------------------ portraits (select cards, VS screen)
-const PR = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-PR.outputColorSpace = T.SRGBColorSpace; PR.toneMapping = T.ACESFilmicToneMapping; PR.toneMappingExposure = 1.1;
-const pscene = new T.Scene(); pscene.environment = new T.PMREMGenerator(PR).fromScene(new T.RoomEnvironment(), 0.04).texture; pscene.environmentIntensity = 0.45;
+// [PIPELINE] rendered by the main renderer into an offscreen target (no second WebGL context; matters on iPhone)
+const pscene = new T.Scene(); pscene.environment = pipe.envFor({ envScene: makeEnvScene(T, { sky: '#5a5a78', horizon: '#3a3448', ground: '#120e18', panels: [{ color: '#ffffff', intensity: 3, dir: [0.4, 0.6, 0.9], size: 45 }, { color: '#ff4d8d', intensity: 3, dir: [-0.8, 0.3, -0.5] }, { color: '#3ff0e0', intensity: 2.5, dir: [0.8, 0.2, -0.5] }] }) }); pscene.environmentIntensity = 0.55;
 pscene.add(new T.HemisphereLight(col('#9a9ac0'), col('#14101e'), 0.9));
 const pkey = new T.DirectionalLight(col('#ffffff'), 2.6); pkey.position.set(400, 600, 900); pscene.add(pkey);
 const prim1 = new T.DirectionalLight(col('#ff4d8d'), 3.2); prim1.position.set(-700, 300, -500); pscene.add(prim1);
@@ -1239,21 +1157,26 @@ function portrait(i, w, h, poseName = 'idle', face = 1, head = false) {
     const hp = hero.bones[1].getWorldPosition(V()).add(V(0, (hero.J.headTop.y - hero.J.neck.y) * 0.5, 0)), r = (hero.J.headTop.y - hero.J.neck.y) * 0.95;
     const d = r / Math.tan(T.MathUtils.degToRad(pcam.fov / 2));
     pcam.position.set(hp.x + d * 0.35 * face, hp.y + r * 0.1, d); pcam.lookAt(hp.x, hp.y - r * 0.08, hp.z);
-    PR.setSize(w, h, false); PR.setClearColor(0x000000, 0); PR.render(pscene, pcam);
-    const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d').drawImage(PR.domElement, 0, 0);
+    const out = pipe.snapshot(pscene, pcam, w, h, { exposure: 1.1 });
     pscene.remove(hero.g); hero.dispose();
     return (pcache[key] = out);
   }
   const box = new T.Box3().setFromObject(hero.g), c = box.getCenter(V()), sz = box.getSize(V());
   const fit = Math.max(sz.y, sz.x / pcam.aspect) * 0.55 / Math.tan(T.MathUtils.degToRad(pcam.fov / 2));
   pcam.position.set(c.x + 40 * face, c.y + sz.y * 0.05, fit); pcam.lookAt(c.x, c.y, 0);
-  PR.setSize(w, h, false); PR.setClearColor(0x000000, 0); PR.render(pscene, pcam);
-  const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d').drawImage(PR.domElement, 0, 0);
+  const out = pipe.snapshot(pscene, pcam, w, h, { exposure: 1.1 });
   pscene.remove(hero.g); hero.dispose();
   return (pcache[key] = out);
 }
 
-window.PC3D = { ok: true, render, portrait };
+// a render error or a lost context drops the game back to its 2D renderer instead of a black screen
+let renderErrors = 0;
+function safeRender() {
+  if (!window.PC3D.ok || pipe.isLost()) return;
+  try { render(); renderErrors = 0; } catch (e) { console.error(e); if (++renderErrors >= 3) fallback2D('render error'); }
+}
+window.PC3D = { ok: true, render: safeRender, portrait, setQuality: pipe.setQuality, getQuality: pipe.getQuality, stats: pipe.stats, vfx: true, shake: [0, 0], vfxStats: vfx.stats, _heroes: heroes };
+Object.defineProperty(window.PC3D, '_dbg', { value: { T, R, scene, cam, pipe, STAGE_PIPE, stages, heroes }, enumerable: false });
 document.getElementById('wrap').classList.add('gl');
 if (A.onReady) A.onReady();
 }

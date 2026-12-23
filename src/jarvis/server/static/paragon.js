@@ -477,7 +477,7 @@ function buildStages(){
     c.fillStyle=pg;c.beginPath();c.arc(p[0],p[1],R,0,7);c.fill();c.strokeStyle='rgba(140,210,255,.65)';c.lineWidth=6;c.beginPath();c.arc(p[0],p[1],R+3,Math.PI*1.05,Math.PI*1.95);c.stroke();
     c.globalAlpha=.25;c.fillStyle='#e6f3ff';for(let i=0;i<24;i++){c.beginPath();c.ellipse(p[0]+rnd(-400,300),p[1]-rnd(100,480),rnd(30,120),rnd(6,14),rnd(-.3,.3),0,7);c.fill()}c.globalAlpha=1}
   s1.far=station(2600,H,'#1a2340',.3,'far');s1.mid=station(2900,H,'#0f1527',.65,'mid');s1.near=station(3200,H,'#070a14',1,'near');
-  LAYERS[0]=s0;LAYERS[1]=s1;
+  LAYERS[0]=s0;LAYERS[1]=s1;LAYERS[2]=s0;
 }
 function skyline(w,h,c1,c2,lit,step,hr,kind){
   const cv=mkCanvas(w,h),c=cv.getContext('2d');let x=0;
@@ -510,7 +510,7 @@ function drawBackground(c){
   const L=LAYERS[G.stage],cx=G.cam.x,z=G.cam.z,cy=G.cam.y;
   c.drawImage(L.sky,0,Math.min(0,cy*.05),W,H);
   const lay=(img,f,yo)=>{const ox=-(cx-STAGE_W/2)*f-(img.width-W)/2;c.drawImage(img,ox,yo-cy*f*.5)};
-  if(G.stage===0){
+  if(G.stage!==1){
     // searchlights
     c.save();c.globalCompositeOperation='lighter';for(let i=0;i<3;i++){const a=Math.sin(G.tick*.008+i*2.1)*.5-Math.PI/2,bx=W*(.2+i*.3);const g=c.createLinearGradient(bx,H,bx+Math.cos(a)*700,H+Math.sin(a)*700);g.addColorStop(0,'rgba(255,120,200,.18)');g.addColorStop(1,'rgba(255,120,200,0)');c.fillStyle=g;c.beginPath();c.moveTo(bx,H);c.lineTo(bx+Math.cos(a-.05)*900,H+Math.sin(a-.05)*900);c.lineTo(bx+Math.cos(a+.05)*900,H+Math.sin(a+.05)*900);c.fill()}c.restore();
     lay(L.far,.15,0);
@@ -523,7 +523,7 @@ function drawBackground(c){
 }
 function drawFloor(c){ // in world space
   const y=GROUND;
-  if(G.stage===0){
+  if(G.stage!==1){
     const g=c.createLinearGradient(0,y,0,y+260);g.addColorStop(0,'#1d1626');g.addColorStop(1,'#07050b');c.fillStyle=g;c.fillRect(-400,y,STAGE_W+800,300);
     c.save();c.globalCompositeOperation='lighter';
     for(let x=-400;x<STAGE_W+400;x+=140){const col=['rgba(255,61,110,.10)','rgba(63,240,224,.08)','rgba(255,204,51,.07)'][(((x/140|0)%3)+3)%3];const gg=c.createLinearGradient(0,y,0,y+200);gg.addColorStop(0,col);gg.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=gg;c.fillRect(x+30,y,18,200)}
@@ -540,20 +540,28 @@ function drawFloor(c){ // in world space
     c.fillStyle='#3a4560';c.fillRect(-400,y-4,STAGE_W+800,8);c.fillStyle='rgba(120,200,255,.6)';for(let x=-400;x<STAGE_W+400;x+=90)c.fillRect(x,y-3,30,2);
   }
 }
-function drawRain(c){if(G.stage!==0)return;c.save();c.strokeStyle='rgba(200,180,255,.22)';c.lineWidth=1.2;c.beginPath();
+function drawRain(c){if(G.stage===1)return;c.save();c.strokeStyle='rgba(200,180,255,.22)';c.lineWidth=1.2;c.beginPath();
   for(const r of RAIN){r.y+=r.s;r.x-=r.s*.25;if(r.y>H){r.y=-20;r.x=Math.random()*W*1.2}c.moveTo(r.x,r.y);c.lineTo(r.x+4,r.y-14)}c.stroke();c.restore()}
 
 // ---------------------------------------------------------------- stage prop (Injustice-style interactable)
-function resetProp(){G.prop={x:STAGE_W/2+(Math.random()<.5?-1:1)*rnd(120,260),y:GROUND,alive:true,kind:G.stage?'coil':'tank'}}
+function resetProp(){G.prop={x:STAGE_W/2+(Math.random()<.5?-1:1)*rnd(120,260),y:GROUND,alive:true,kind:G.stage===1?'coil':'tank'}}
+// "GRAB" with keycap badges: U for player 1, ' for player 2 (2-player only)
+function grabPrompt(c){const keys=G.mode==='2p'?['U',"'"]:['U'];c.font='700 15px Rajdhani, sans-serif';c.textBaseline='middle';
+  const tw=c.measureText('GRAB').width,kw=22,gap=6,w=tw+gap+keys.length*(kw+4);let x=-w/2;const y=-98;
+  c.fillStyle='rgba(8,10,16,.55)';c.beginPath();c.roundRect(x-8,y-14,w+16,28,6);c.fill();
+  c.fillStyle='rgba(255,255,255,.92)';c.textAlign='left';c.fillText('GRAB',x,y+1);x+=tw+gap;
+  for(const k of keys){c.fillStyle='rgba(255,255,255,.12)';c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=1.2;c.beginPath();c.roundRect(x,y-10,kw,20,4);c.fill();c.stroke();
+    c.fillStyle='#fff';c.textAlign='center';c.fillText(k,x+kw/2,y+1);x+=kw+4}
+  c.textBaseline='alphabetic'}
 function drawProp(c,promptOnly){
   const p=G.prop;if(!p||!p.alive)return;
   c.save();c.translate(p.x,p.y);
-  if(promptOnly){if(G.F.some(f=>Math.abs(f.x-p.x)<110&&f.grounded)){c.fillStyle='rgba(255,255,255,.9)';c.font='600 16px Rajdhani, sans-serif';c.textAlign='center';c.fillText('GRAB  U / \u2019',0,-96)}c.restore();return}
+  if(promptOnly){if(G.F.some(f=>Math.abs(f.x-p.x)<110&&f.grounded)){grabPrompt(c)}c.restore();return}
   if(p.kind==='tank'){c.fillStyle='#2a1d36';c.strokeStyle='#05060a';c.lineWidth=2;c.beginPath();c.roundRect(-26,-70,52,70,8);c.fill();c.stroke();
     c.fillStyle='#ff3d6e';c.fillRect(-26,-46,52,8);c.fillStyle='#ffcc33';c.font='600 14px Rajdhani, sans-serif';c.textAlign='center';c.fillText('FUEL',0,-16)}
   else{c.fillStyle='#1e2638';c.strokeStyle='#05060a';c.lineWidth=2;c.beginPath();c.roundRect(-22,-78,44,78,6);c.fill();c.stroke();
     c.globalCompositeOperation='lighter';const a=.6+Math.sin(G.tick*.2)*.3;glowDot(c,[0,-48],34,`rgba(255,130,40,${a})`);c.strokeStyle='#ffb070';c.beginPath();for(let i=0;i<5;i++){c.moveTo(-14,-70+i*12);c.lineTo(14,-64+i*12)}c.stroke()}
-  if(G.F.some(f=>Math.abs(f.x-p.x)<110&&f.grounded)){c.globalCompositeOperation='source-over';c.fillStyle='rgba(255,255,255,.85)';c.font='600 16px Rajdhani, sans-serif';c.textAlign='center';c.fillText('GRAB  U / \u2019',0,-96)}
+  if(G.F.some(f=>Math.abs(f.x-p.x)<110&&f.grounded)){c.globalCompositeOperation='source-over';grabPrompt(c)}
   c.restore();
 }
 
@@ -564,8 +572,8 @@ function burst(x,y,col,big){fx({k:'ring',x,y,col,life:big?22:14,r:big?120:60});f
 function dust(x,y,n=8){for(let i=0;i<n;i++)fx({k:'dust',x:x+rnd(-20,20),y,vx:rnd(-3,3),vy:rnd(-2.5,-.5),life:rnd(18,32),r:rnd(8,16)})}
 function text(x,y,s,col,size=34){fx({k:'text',x,y,s,col,life:46,size})}
 function updFx(){for(const e of G.fx){e.t++;if(e.vx!=null){e.x+=e.vx;e.y+=e.vy;e.vy+=e.k==='dust'?-.02:.35;e.vx*=.94}}G.fx=G.fx.filter(e=>e.t<e.life)}
-function drawFx(c){
-  for(const e of G.fx){const k=1-e.t/e.life;
+function drawFx(c,textOnly){
+  for(const e of G.fx){const k=1-e.t/e.life;if(textOnly&&e.k!=='text')continue; // [vfx] the 3D renderer draws everything but text
     if(e.k==='dust'){c.fillStyle=`rgba(180,170,200,${.25*k})`;c.beginPath();c.arc(e.x,e.y,e.r*(1.4-k*.4),0,7);c.fill();continue}
     c.save();c.globalCompositeOperation='lighter';
     if(e.k==='spark'){c.strokeStyle=e.col;c.globalAlpha=k;c.lineWidth=2.4;c.beginPath();c.moveTo(e.x,e.y);c.lineTo(e.x-e.vx*2.2,e.y-e.vy*2.2);c.stroke()}
@@ -938,14 +946,14 @@ function newRound(){
 // Arcade: beat every other hero in turn; the CPU gets tougher as you climb
 function arcadeStart(){const others=ROSTER.map((_,i)=>i).filter(i=>i!==G.picks[0]);for(let i=others.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[others[i],others[j]]=[others[j],others[i]]}
   G.ladder=others;G.ladderI=0;arcadeFight()}
-function arcadeFight(){const i=G.ladderI,n=G.ladder.length;G.picks[1]=G.ladder[i];G.arcDiff=i<2?0:i<n-2?1:2;G.stage=i%2;startMatch();
+function arcadeFight(){const i=G.ladderI,n=G.ladder.length;G.picks[1]=G.ladder[i];G.arcDiff=i<2?0:i<n-2?1:2;G.stage=i%3;startMatch();
   G.announce={s:i===n-1?'FINAL FIGHT':`FIGHT ${i+1} OF ${n}`,t:0,life:80};G.pre=Math.max(G.pre,170)}
 function arcadeEnd(win){const n=G.ladder.length,i=G.ladderI,me=ROSTER[G.picks[0]].name;
   if(win===0&&i===n-1){$('endt').textContent='ARCADE CLEAR';$('endp').textContent=`${me} beat all ${n} challengers. Rounds this fight ${G.wins[0]}–${G.wins[1]}.`;$('again').textContent='PLAY AGAIN';G.arcNext='restart'}
   else if(win===0){$('endt').textContent='STAGE CLEAR';$('endp').textContent=`${me} wins fight ${i+1} of ${n}. Next: ${ROSTER[G.ladder[i+1]].name}.`;$('again').textContent='NEXT FIGHT';G.arcNext='next'}
   else{$('endt').textContent='GAME OVER';$('endp').textContent=`${ROSTER[G.picks[1]].name} stopped you at fight ${i+1} of ${n}.`;$('again').textContent='CONTINUE';G.arcNext='retry'}}
 function startMatch(){G.F=[mkFighter(0,G.picks[0]),mkFighter(1,G.picks[1])];G.wins=[0,0];G.round=1;G.screen='fight';show(null);$('pausebtn').hidden=false;newRound();G.vs=G.noVS?0:170;sfx.super();saveHot()}
-const ARENA=['HARBOR ROOFTOP','ORBITAL FORGE'];
+const ARENA=['HARBOR ROOFTOP','ORBITAL FORGE','NEON HARBOR'];
 function drawVS(c){
   const t=170-G.vs,k=ease(clamp(t/22,0,1)),out=ease(clamp((t-150)/20,0,1));
   c.save();c.fillStyle='#05040b';c.fillRect(0,0,W,H);
@@ -1035,7 +1043,7 @@ function render(){
   // shadows
   for(const f of G.F){const h=clamp((GROUND-f.y)/400,0,1);c.fillStyle=`rgba(0,0,0,${.45*(1-h*.7)})`;c.beginPath();c.ellipse(f.x,GROUND+2,60*f.def.scale*(1-h*.5)*(f.beast?1.4:1),11,0,0,7);c.fill()}
   if(S&&S.dark){c.fillStyle=`rgba(0,0,0,${S.dark})`;c.fillRect(G.cam.x-W,-2000,W*2,4000)}
-  RIM.on=true;RIM.col=G.stage?'#6fb7ff':'#ff4d8d';
+  RIM.on=true;RIM.col=G.stage===1?'#6fb7ff':'#ff4d8d';
   // after-images
   for(const f of G.F)for(const t of f.trail){const ghost={...f,x:t.x,y:t.y,face:t.face||f.face,grounded:true};drawFighter(c,ghost,t.pose,{ghost:f.def.c.glow,alpha:t.t/26})}
   // fighters: the attacker in front
@@ -1054,14 +1062,14 @@ function render(){
 }
 // the 3D renderer draws arena and fighters; this canvas adds what sits on top
 function render3D(c){
-  const S=G.sup;
-  const sx=(Math.random()-.5)*G.shake*2,sy=(Math.random()-.5)*G.shake*2;
+  const S=G.sup,V3=!!window.PC3D.vfx; // [vfx] 3D effects replace the overlay's sparks, swooshes, beams, super fx and white flash
+  const sx=V3?window.PC3D.shake[0]:(Math.random()-.5)*G.shake*2,sy=V3?window.PC3D.shake[1]:(Math.random()-.5)*G.shake*2;
   c.save();c.translate(W/2+sx,H*.83+sy);c.scale(G.cam.z,G.cam.z);c.translate(-G.cam.x,-GROUND-G.cam.y);
-  for(const f of G.F){const sk=skel(f,f.pose);trackSwoosh(f,sk);if(f.st==='attack'&&f.move&&f.move.beam&&f.mf>=f.move.s&&f.mf<f.move.s+f.move.a)drawBeam(c,f)}
-  drawProp(c,true);drawSwoosh(c);drawQuips(c);drawProj(c);drawSuperFx(c);drawFx(c);
+  for(const f of G.F){const sk=skel(f,f.pose);trackSwoosh(f,sk);if(!V3&&f.st==='attack'&&f.move&&f.move.beam&&f.mf>=f.move.s&&f.mf<f.move.s+f.move.a)drawBeam(c,f)}
+  drawProp(c,true);if(!V3)drawSwoosh(c);drawQuips(c);drawProj(c);if(!V3)drawSuperFx(c);drawFx(c,V3);
   c.restore();
   const vg=c.createRadialGradient(W/2,H/2,H*.45,W/2,H/2,H*.95);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.45)');c.fillStyle=vg;c.fillRect(0,0,W,H);
-  if(G.flash>0){c.fillStyle=`rgba(255,255,255,${G.flash})`;c.fillRect(0,0,W,H)}
+  if(G.flash>0&&!V3){c.fillStyle=`rgba(255,255,255,${G.flash})`;c.fillRect(0,0,W,H)}
   if(S&&S.ph==='pose')drawBanner(c,S);
   drawHUD(c);
 }
@@ -1233,7 +1241,7 @@ if(matchMedia('(pointer:coarse)').matches){$('touch').classList.add('on');$('sta
 // ---------------------------------------------------------------- hot reload state
 function saveHot(){}
 function start(data){
-  if(data&&typeof data==='object'){if(Number.isInteger(data.diff))G.diff=clamp(data.diff,0,2);if(Number.isInteger(data.stage))G.stage=clamp(data.stage,0,1);if(Array.isArray(data.picks)&&data.picks.length===2)G.picks=data.picks.map(x=>clamp(x|0,0,ROSTER.length-1));if(data.mode==='2p'||data.mode==='arcade')G.mode=data.mode}
+  if(data&&typeof data==='object'){if(Number.isInteger(data.diff))G.diff=clamp(data.diff,0,2);if(Number.isInteger(data.stage))G.stage=clamp(data.stage,0,2);if(Array.isArray(data.picks)&&data.picks.length===2)G.picks=data.picks.map(x=>clamp(x|0,0,ROSTER.length-1));if(data.mode==='2p'||data.mode==='arcade')G.mode=data.mode}
   document.querySelectorAll('[data-diff]').forEach(x=>x.classList.toggle('sel',+x.dataset.diff===G.diff));
   document.querySelectorAll('[data-stage]').forEach(x=>x.classList.toggle('sel',+x.dataset.stage===G.stage));
   buildStages();buildGrid();fit();

@@ -58,3 +58,27 @@ def test_the_body_meshes_are_whole_and_credited():
     for v in meta["variants"].values():
         assert v["pos"] + n * 12 <= size
     assert set(meta["variants"]) == {"hero", "brute", "youth", "female"}
+
+
+MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d")
+
+
+def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(dash):
+    d, *_ = dash
+    for name in MODULES:
+        path = f"/static/modules/{name}.js"
+        assert call(d, path)[0] == 200 and call(d, path, cookie=False)[0] == 401
+    for bad in ("/static/modules/other.js", "/static/modules/../app.py", "/static/modules/pipeline.js.map"):
+        assert call(d, bad)[0] == 404
+    js = (STATIC / "paragon3d.js").read_text()
+    for name in MODULES:
+        assert f"from './modules/{name}.js'" in js
+    for name in MODULES:
+        code = (STATIC / "modules" / f"{name}.js").read_text()
+        for banned in ("fetch(", "XMLHttpRequest", "WebSocket", "http://", "https://", "eval(", "new Function", "innerHTML"):
+            assert banned not in code, (name, banned)
+        if name != "pipeline":
+            assert "localStorage" not in code, name
+    # the one thing kept on the device: the graphics quality choice
+    assert re.findall(r"localStorage\.(\w+)\(", (STATIC / "modules" / "pipeline.js").read_text()) == ["getItem", "setItem"]
+    assert "const QKEY = 'pc3d-quality'" in (STATIC / "modules" / "pipeline.js").read_text()
