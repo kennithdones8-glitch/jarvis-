@@ -4,6 +4,27 @@
 
 
 
+## Unreleased (branch `paragon-clash-v1`): Paragon Clash, round five: realistic 3D heroes and arena
+
+Owner request, 23 Dec: the look was still cheap; aim for the reference fighting-game screenshot (big realistic
+heroes, muted grounded arena, lightning on impact).
+
+- **3D renderer** (`static/paragon3d.js`, three.js r170 bundled as `static/three-bundle.js`, MIT), drawn under the
+  existing 2D overlay. The fight engine is unchanged. Without WebGL the game falls back to the 2D renderer.
+- **Hero bodies:** real human anatomy from the MakeHuman base mesh (CC0), four builds (hero, brute, youth,
+  female), fists and boots shaped at build time, rigged to the game's skeleton (`static/bodies.json` + `.bin`,
+  0.9 MB). Costumes, plates, seams, emblems and glowing lenses are painted in a shader; ears, horns, fins,
+  pauldrons and hair are attached gear. Flailo keeps his inflatable tube body.
+- **Arena:** Neon Harbor is now **Harbor Rooftop**: overcast sky, wet concrete, grey city, soft rain.
+- **Camera:** closer and lower; fighters fill about two thirds of the screen. Fighters can no longer drift
+  further apart than the screen shows.
+- **Hits:** forked energy bolts and a flash of real light at the contact point.
+- **HUD:** hero face portraits, slanted steel health bars, a four-cell super meter, a steel timer.
+- **Server:** `/static/paragon3d.js`, `/static/three-bundle.js`, `/static/bodies.json`, `/static/bodies.bin`
+  added to the sign-in-only static whitelist. The renderer fetches only the two body files.
+- **Checked:** 14 CPU-vs-CPU matches (every hero, both arenas, supers) with the 3D renderer drawing, no page
+  errors; title, select, fight and hit screenshots reviewed; new tests for the files and their policy.
+
 ## Unreleased (branch `paragon-clash-v1`): Paragon Clash, round four: rebuilt character art and animation
 
 Owner request, 23 Dec: the characters looked like mannequins; make them read like real comic-book heroes.

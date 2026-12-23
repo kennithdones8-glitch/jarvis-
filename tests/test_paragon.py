@@ -34,3 +34,27 @@ def test_the_games_page_has_a_tab_that_frames_it():
     js = (STATIC / "app.js").read_text()
     assert '["fight", "✦ Paragon Clash"]' in js and 'src: "/games/paragon"' in js
     assert 'if (GM.game === "fight") { renderFight(); return; }' in js
+
+
+def test_the_3d_renderer_is_served_like_the_game_and_loads_only_its_own_files(dash):
+    d, *_ = dash
+    for path in ("/static/paragon3d.js", "/static/three-bundle.js", "/static/bodies.json", "/static/bodies.bin"):
+        assert call(d, path)[0] == 200 and call(d, path, cookie=False)[0] == 401
+    html = (STATIC / "paragon.html").read_text()
+    assert '<script type="module" src="/static/paragon3d.js"></script>' in html
+    js = (STATIC / "paragon3d.js").read_text()
+    assert re.findall(r"fetch\(([^)]*)\)", js) == ["new URL('./bodies.json', import.meta.url", "new URL('./bodies.bin', import.meta.url"]
+    for banned in ("XMLHttpRequest", "WebSocket", "http://", "https://", "eval(", "localStorage"):
+        assert banned not in js, banned
+    assert "import * as T from './three-bundle.js';" in js
+
+
+def test_the_body_meshes_are_whole_and_credited():
+    import json
+    meta = json.loads((STATIC / "bodies.json").read_text())
+    assert "CC0" in meta["license"] and "MakeHuman" in meta["license"]
+    size = (STATIC / "bodies.bin").stat().st_size
+    n = meta["count"]
+    for v in meta["variants"].values():
+        assert v["pos"] + n * 12 <= size
+    assert set(meta["variants"]) == {"hero", "brute", "youth", "female"}

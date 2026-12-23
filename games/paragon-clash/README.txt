@@ -1,7 +1,16 @@
-PARAGON CLASH: an original arena fighting game, seven heroes (one file, no downloads)
+PARAGON CLASH: an original arena fighting game, seven heroes
 
-Open index.html in a browser. Everything is drawn in code; the only thing loaded from the web is the
-two fonts (Teko and Barlow Condensed, from Google Fonts), and it falls back to system fonts offline.
+In JARVIS: Games page, Paragon Clash tab (served from src/jarvis/server/static, 3D on).
+
+This folder: index.html is the game. Opened straight from disk it plays with the built-in 2D renderer.
+For the 3D renderer, put paragon3d.js, three-bundle.js, bodies.json and bodies.bin from
+src/jarvis/server/static next to index.html and serve the folder locally, for example:
+  python3 -m http.server 8000      then open http://localhost:8000
+The only thing loaded from the web is two fonts (Google Fonts); it falls back to system fonts offline.
+
+3D: three.js r170 (MIT, bundled in three-bundle.js). Hero bodies are built from the MakeHuman base mesh
+and body-shape targets (CC0 1.0, makehumancommunity.org), rigged to the game's skeleton; costumes are
+painted in a shader. Arenas: Harbor Rooftop (overcast concrete, rain) and Orbital Forge.
 
 Heroes (all original characters):
   NIGHTWARDEN   gadget vigilante     special: Grapple line   super: BLACKOUT
@@ -16,7 +25,7 @@ Each hero also has a second special (down + special): Cape glide, Repulsor burst
 Shadow step, Mass slam and Noodle spin.
 
 Modes: Arcade (beat the whole roster in a row; the CPU gets tougher), versus CPU (easy / normal / hard) or two
-players on one keyboard. Arenas: Neon Harbor, Orbital Forge.
+players on one keyboard. Arenas: Harbor Rooftop, Orbital Forge.
 Best of three rounds, 99-second timer. A VS screen opens each match; heavy hits near a wall bounce the
 opponent back for longer combos. Each arena has a prop you can grab and throw.
 

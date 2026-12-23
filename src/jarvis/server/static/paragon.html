@@ -15,6 +15,7 @@
   <button class="hb" id="help" type="button">Controls</button>
 </header>
 <div id="stage"><div id="wrap">
+  <canvas id="g" aria-hidden="true"></canvas>
   <canvas id="c" width="1280" height="720" aria-label="Fight arena"></canvas>
 
   <div class="ov" id="title">
@@ -25,7 +26,7 @@
       <div class="seg">CPU <button class="btn" data-diff="0" type="button">EASY</button><button class="btn sel" data-diff="1" type="button">NORMAL</button><button class="btn" data-diff="2" type="button">HARD</button></div>
     </div>
     <div class="row">
-      <div class="seg">ARENA <button class="btn sel" data-stage="0" type="button">NEON HARBOR</button><button class="btn" data-stage="1" type="button">ORBITAL FORGE</button></div>
+      <div class="seg">ARENA <button class="btn sel" data-stage="0" type="button">HARBOR ROOFTOP</button><button class="btn" data-stage="1" type="button">ORBITAL FORGE</button></div>
     </div>
   </div>
 
@@ -66,5 +67,6 @@
   </div>
 </div>
 <script src="/static/paragon.js" defer></script>
+<script type="module" src="/static/paragon3d.js"></script>
 </body>
 </html>
