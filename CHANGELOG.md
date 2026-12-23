@@ -4,6 +4,24 @@
 
 
 
+## Unreleased (branch `paragon-clash-v1`): Paragon Clash, round four: rebuilt character art and animation
+
+Owner request, 23 Dec: the characters looked like mannequins; make them read like real comic-book heroes.
+
+- **New character renderer:**
+  - heroic proportions (smaller heads, broad shoulders, V-taper) and limbs shaped like muscles, not tubes;
+  - comic cel shading: a lit side, a hard shadow side, bold ink outlines and highlights;
+  - costumes: armour panels, pauldrons, belts, glowing chest emblems, gauntlet fins, boots and fists;
+  - new heads for every hero: an armoured cowl with a glowing visor, an inventor's helmet, a masked flier, a fox-masked
+    ninja and a tyrant's crested helm.
+  - Capes are full cloth with folds.
+- **Animation:**
+  - strikes ease into a wind-up and snap out with a brief overshoot;
+  - hits snap in hard;
+  - moves blend into each other instead of popping;
+  - walking has a gait with a bob.
+- **Checked:** 14 CPU-vs-CPU matches with no errors, and close-up screenshots of strike frames for every hero.
+
 ## Unreleased (branch `paragon-clash-v1`): Paragon Clash, round three: VS screen, wall bounces, Arcade fix
 
 - **Fix:** in Arcade mode the opponent read Player 2's keys instead of being the CPU. Every mode except Two players
