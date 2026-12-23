@@ -17,7 +17,8 @@ Shadow step, Mass slam and Noodle spin.
 
 Modes: Arcade (beat the whole roster in a row; the CPU gets tougher), versus CPU (easy / normal / hard) or two
 players on one keyboard. Arenas: Neon Harbor, Orbital Forge.
-Best of three rounds, 99-second timer. Each arena has a prop you can grab and throw.
+Best of three rounds, 99-second timer. A VS screen opens each match; heavy hits near a wall bounce the
+opponent back for longer combos. Each arena has a prop you can grab and throw.
 
 Controls
   Player 1: A D move, W jump, S crouch; J light, K heavy, L special, I super / EX, U grab (throw or prop)

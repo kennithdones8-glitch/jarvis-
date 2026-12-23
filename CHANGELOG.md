@@ -4,6 +4,18 @@
 
 
 
+## Unreleased (branch `paragon-clash-v1`): Paragon Clash, round three: VS screen, wall bounces, Arcade fix
+
+- **Fix:** in Arcade mode the opponent read Player 2's keys instead of being the CPU. Every mode except Two players
+  now gives the opponent to the CPU.
+- **VS screen:** each match opens with a split-screen showdown: both heroes, their names, the arena and the Arcade
+  fight number. Any attack key skips it.
+- **Wall bounce:** a hard knock into the arena edge bounces the opponent back once per combo, for longer combos.
+- **Feedback:** damage numbers on every hit, a PERFECT call for a round won untouched, and a win quote from each hero
+  on the victory screen.
+- **Checked:** a full Arcade run through the real menus (six fights, Arcade Clear), the wall bounce, and 14
+  CPU-vs-CPU matches with no errors.
+
 ## Unreleased (branch `paragon-clash-v1`): Paragon Clash, round two: a seventh hero, Arcade mode and a deeper moveset
 
 Owner-approved, 22 Dec ("keep building … make it fun").
