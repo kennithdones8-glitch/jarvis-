@@ -1,0 +1,414 @@
+# Builds Paragon Clash hero outfits from MakeHuman CC0 clothing assets (.mhclo + .obj), fitted to the game's body shapes.
+# Output per hero: heroes/<id>.json (layout + materials) and heroes/<id>.bin (geometry), textures in heroes/tex/ (WebP).
+# Usage: python build_heroes.py <mh dir> <asset dir (extracted packs)> <out dir> [hero ids...]
+import json, os, runpy, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from designs import DESIGNS
+import designs as DZ
+import numpy as np
+from PIL import Image
+
+MH, ASSETS, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+ONLY = set(sys.argv[4:])
+os.makedirs(f'{OUT}/tex', exist_ok=True)
+
+# ---- reuse the body builder (base mesh, shapes, fists, rig mapping), writing its own output to a temp dir
+_tmp = tempfile.mkdtemp()
+_argv = sys.argv; sys.argv = ['build_bodies.py', MH, _tmp]
+B = runpy.run_path(f'{MH}/build_bodies.py'); sys.argv = _argv
+V, used, remap, N = B['V'], B['used'], B['remap'], B['N']
+shaped, fists, to_game, VARIANTS = B['shaped'], B['fists'], B['to_game'], B['VARIANTS']
+skin_i, skin_w, tris = B['skin_i'], B['skin_w'], B['tris']
+used_arr = np.array(used)
+_vt, _vuv = [], {}
+_cur = None
+for ln in open(f'{MH}/base.obj'):
+    if ln.startswith('vt '): _vt.append([float(x) for x in ln.split()[1:3]])
+    elif ln.startswith('g '): _cur = ln.split()[1].strip()
+    elif ln.startswith('f ') and _cur == 'body':
+        for c in ln.split()[1:]:
+            q = c.split('/')
+            if len(q) > 1 and q[1] and int(q[0]) - 1 not in _vuv: _vuv[int(q[0]) - 1] = int(q[1]) - 1
+BODY_UV = np.array([_vt[_vuv[v]] if v in _vuv else (0, 0) for v in used], np.float32)
+
+
+def parse_mhclo(path):
+    d = {'refs': [], 'scale': {}, 'delete': set(), 'obj': None, 'material': None, 'z_depth': 50}
+    mode = None
+    for ln in open(path, encoding='utf-8', errors='replace'):
+        s = ln.strip()
+        if not s or s.startswith('#'):
+            continue
+        k = s.split()[0]
+        if k in ('x_scale', 'y_scale', 'z_scale'):
+            a, b, dist = s.split()[1:4]; d['scale'][k[0]] = (int(a), int(b), float(dist)); continue
+        if k == 'obj_file': d['obj'] = s.split(None, 1)[1]; continue
+        if k == 'material': d['material'] = s.split(None, 1)[1]; continue
+        if k == 'z_depth': d['z_depth'] = int(s.split()[1]); continue
+        if k == 'verts': mode = 'v'; continue
+        if k == 'delete_verts': mode = 'd'; continue
+        if k in ('weights', 'faces'): mode = None; continue
+        if mode == 'v':
+            p = s.split()
+            try:
+                if len(p) == 1: d['refs'].append(((int(p[0]),) * 3, (1, 0, 0), (0, 0, 0)))
+                elif len(p) >= 9: d['refs'].append((tuple(int(x) for x in p[:3]), tuple(float(x) for x in p[3:6]), tuple(float(x) for x in p[6:9])))
+                else: mode = None
+            except ValueError:
+                mode = None
+        elif mode == 'd':
+            p = s.split(); i = 0
+            try:
+                while i < len(p):
+                    if i + 2 < len(p) and p[i + 1] == '-': d['delete'].update(range(int(p[i]), int(p[i + 2]) + 1)); i += 3
+                    else: d['delete'].add(int(p[i])); i += 1
+            except ValueError:
+                mode = None
+    return d
+
+
+def parse_obj(path):
+    v, vt, faces = [], [], []
+    for ln in open(path, encoding='utf-8', errors='replace'):
+        if ln.startswith('v '): v.append([float(x) for x in ln.split()[1:4]])
+        elif ln.startswith('vt '): vt.append([float(x) for x in ln.split()[1:3]])
+        elif ln.startswith('f '):
+            f = []
+            for c in ln.split()[1:]:
+                q = c.split('/'); f.append((int(q[0]) - 1, int(q[1]) - 1 if len(q) > 1 and q[1] else -1))
+            faces.append(f)
+    return np.array(v), np.array(vt) if vt else np.zeros((1, 2)), faces
+
+
+def parse_mhmat(path):
+    m = {}
+    for ln in open(path, encoding='utf-8', errors='replace'):
+        s = ln.strip()
+        if not s or s.startswith('//') or s.startswith('#'): continue
+        p = s.split(None, 1)
+        if len(p) == 2: m[p[0]] = p[1]
+    return m
+
+
+# nearest body vertex for each helper vertex (helpers carry no weights of their own)
+_body_rest = V[used_arr]
+_near_cache = {}
+def body_of(vi):
+    if vi in remap: return remap[vi]
+    if vi not in _near_cache:
+        _near_cache[vi] = int(np.argmin(((_body_rest - V[vi]) ** 2).sum(1)))
+    return _near_cache[vi]
+
+
+def fit(clo, P):
+    """MakeHuman proxy fitting: weighted reference vertices plus a scaled offset."""
+    sc = np.ones(3)
+    for ax, k in (('x', 0), ('y', 1), ('z', 2)):
+        if ax in clo['scale']:
+            a, b, dist = clo['scale'][ax]; sc[k] = abs(P[a][k] - P[b][k]) / dist
+    out = np.zeros((len(clo['refs']), 3))
+    for i, (r, w, o) in enumerate(clo['refs']):
+        out[i] = w[0] * P[r[0]] + w[1] * P[r[1]] + w[2] * P[r[2]] + np.array(o) * sc
+    return out
+
+
+def weights_for(clo):
+    """Game-bone skin weights for each proxy vertex, blended from the body vertices it hangs on."""
+    n = len(clo['refs']); si = np.zeros((n, 4), np.uint8); sw = np.zeros((n, 4), np.uint8)
+    for i, (r, w, _) in enumerate(clo['refs']):
+        acc = {}
+        for vi, wv in zip(r, w):
+            if wv <= 0: continue
+            b = body_of(vi)
+            for k in range(4):
+                if skin_w[b, k]: acc[int(skin_i[b, k])] = acc.get(int(skin_i[b, k]), 0) + wv * skin_w[b, k] / 255
+        if not acc: acc = {0: 1}
+        top = sorted(acc.items(), key=lambda x: -x[1])[:4]; tot = sum(x for _, x in top)
+        ws = [int(round(255 * x / tot)) for _, x in top]; ws[0] += 255 - sum(ws)
+        for k, (g, _) in enumerate(top): si[i, k] = g; sw[i, k] = ws[k]
+    return si, sw
+
+
+def vertex_normals(pos, faces):
+    nrm = np.zeros_like(pos)
+    for f in faces:
+        idx = [c[0] for c in f]
+        for k in range(1, len(idx) - 1):
+            a, b, c = pos[idx[0]], pos[idx[k]], pos[idx[k + 1]]
+            n = np.cross(b - a, c - a)
+            for j in (idx[0], idx[k], idx[k + 1]): nrm[j] += n
+    l = np.linalg.norm(nrm, axis=1, keepdims=True); l[l == 0] = 1
+    return nrm / l
+
+
+# ---- textures: tint/convert to WebP, pack roughness (G) + metalness (B)
+def load_img(path, size):
+    im = Image.open(path)
+    im = im.convert('RGBA') if im.mode in ('RGBA', 'LA', 'P') else im.convert('RGB')
+    if size and max(im.size) > size: im = im.resize((size, size), Image.LANCZOS)
+    return im
+
+def recolor(im, spec):
+    """spec: list of (min_luma, max_luma, (r,g,b)) bands, or a single 'tint' colour multiplied over the greyscale."""
+    a = np.asarray(im.convert('RGB')).astype(np.float32) / 255
+    alpha = np.asarray(im)[..., 3] if im.mode == 'RGBA' else None
+    if spec.get('tint') is not None:
+        lum = (a * [0.299, 0.587, 0.114]).sum(-1, keepdims=True)
+        gain = spec.get('gain', 1.0)
+        t = np.array(spec['tint'], np.float32) / 255
+        mix = spec.get('mix', 1.0)
+        a = a * (1 - mix) + np.clip(lum * gain, 0, 1) * t * mix
+    if spec.get('hue') is not None:
+        import colorsys
+        hsv = np.asarray(Image.fromarray((a * 255).astype(np.uint8)).convert('HSV')).astype(np.float32)
+        hsv[..., 0] = (hsv[..., 0] + spec['hue'] * 255 / 360) % 255
+        hsv[..., 1] = np.clip(hsv[..., 1] * spec.get('sat', 1), 0, 255)
+        a = np.asarray(Image.fromarray(hsv.astype(np.uint8), 'HSV').convert('RGB')).astype(np.float32) / 255
+    out = Image.fromarray(np.clip(a * 255, 0, 255).astype(np.uint8))
+    if alpha is not None: out.putalpha(Image.fromarray(alpha))
+    return out
+
+def save_webp(im, name, q=82):
+    p = f'{OUT}/tex/{name}.webp'
+    im.save(p, 'WEBP', quality=q, method=6)
+    return f'tex/{name}.webp'
+
+
+def decimate(pos, faces, vt, si, sw, target):
+    """Blender collapse-decimation that keeps UV seams; skin weights come from the nearest original vertex."""
+    import bpy, bmesh
+    from mathutils.kdtree import KDTree
+    me = bpy.data.meshes.new('d'); polys = [[c[0] for c in f] for f in faces]
+    me.from_pydata([tuple(p) for p in pos], [], polys); me.update()
+    uvl = me.uv_layers.new(name='UV'); li = 0
+    for f in faces:
+        for c in f: uvl.data[li].uv = tuple(vt[c[1]]) if c[1] >= 0 else (0, 0); li += 1
+    ob = bpy.data.objects.new('d', me); bpy.context.scene.collection.objects.link(ob)
+    md = ob.modifiers.new('dec', 'DECIMATE'); md.decimate_type = 'COLLAPSE'; md.ratio = min(1.0, target / len(pos)); md.delimit = {'UV', 'SEAM'}; md.use_collapse_triangulate = True
+    dg = bpy.context.evaluated_depsgraph_get(); ev = ob.evaluated_get(dg); m2 = ev.to_mesh()
+    npos = np.array([v.co[:] for v in m2.vertices]); uv2 = m2.uv_layers.active.data
+    nvt, nfaces = [], []
+    for poly in m2.polygons:
+        f = []
+        for l in poly.loop_indices:
+            nvt.append(tuple(uv2[l].uv)); f.append((m2.loops[l].vertex_index, len(nvt) - 1))
+        nfaces.append(f)
+    kd = KDTree(len(pos))
+    for i, p in enumerate(pos): kd.insert(tuple(p), i)
+    kd.balance()
+    near = np.array([kd.find(tuple(p))[1] for p in npos])
+    ev.to_mesh_clear(); bpy.data.objects.remove(ob); bpy.data.meshes.remove(me)
+    # merge identical uv coordinates so the (vertex, uv) split below welds them again
+    uvk = {}; vt2 = []; rf = []
+    for f in nfaces:
+        g = []
+        for pv, tv in f:
+            k = (round(nvt[tv][0], 5), round(nvt[tv][1], 5))
+            if k not in uvk: uvk[k] = len(vt2); vt2.append(k)
+            g.append((pv, uvk[k]))
+        rf.append(g)
+    return npos, rf, np.array(vt2), si[near], sw[near]
+
+
+def bake_design(fn, S, vp, vn, vb, vu, idx, J):
+    """Rasterise the mesh in UV space and evaluate the hero's design at every covered texel."""
+    vp, vn, vu = np.asarray(vp), np.asarray(vn), np.asarray(vu); idx = np.asarray(idx).reshape(-1, 3)
+    uvp = np.stack([vu[:, 0] * S - 0.5, (1 - vu[:, 1]) * S - 0.5], 1)
+    tid = np.full((S, S), -1, np.int64); bw = np.zeros((S, S, 3), np.float32)
+    for t, (a, b, c) in enumerate(idx):
+        A, Bq, C = uvp[a], uvp[b], uvp[c]
+        x0, x1 = int(max(0, np.floor(min(A[0], Bq[0], C[0])))), int(min(S - 1, np.ceil(max(A[0], Bq[0], C[0]))))
+        y0, y1 = int(max(0, np.floor(min(A[1], Bq[1], C[1])))), int(min(S - 1, np.ceil(max(A[1], Bq[1], C[1]))))
+        if x1 < x0 or y1 < y0: continue
+        den = (Bq[1] - C[1]) * (A[0] - C[0]) + (C[0] - Bq[0]) * (A[1] - C[1])
+        if abs(den) < 1e-12: continue
+        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        l1 = ((Bq[1] - C[1]) * (xs - C[0]) + (C[0] - Bq[0]) * (ys - C[1])) / den
+        l2 = ((C[1] - A[1]) * (xs - C[0]) + (A[0] - C[0]) * (ys - C[1])) / den
+        l3 = 1 - l1 - l2
+        m = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+        tid[ys[m], xs[m]] = t; bw[ys[m], xs[m]] = np.stack([l1[m], l2[m], l3[m]], 1)
+    cov = tid >= 0; T_ = idx[tid[cov]]; w = bw[cov]
+    Pp = (vp[T_] * w[..., None]).sum(1); Nn = (vn[T_] * w[..., None]).sum(1); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-9
+    Bb = vb[T_[np.arange(len(T_)), w.argmax(1)]]
+    col, em, rm = fn(Pp, Nn, Bb, J)
+    C = np.zeros((S, S, 3), np.float32); E = np.zeros((S, S, 3), np.float32)
+    C[cov] = np.clip(col, 0, 1); E[cov] = np.clip(em, 0, 1)
+    # pad islands so mip-maps and filtering don't bleed the background into seams
+    filled = cov.copy()
+    for _ in range(6):
+        for img in (C, E):
+            pass
+        sh = [np.roll(filled, d, a) for a in (0, 1) for d in (1, -1)]
+        new = ~filled & np.any(sh, axis=0)
+        for img in (C, E):
+            acc = np.zeros_like(img); cnt = np.zeros((S, S, 1), np.float32)
+            for a in (0, 1):
+                for d in (1, -1):
+                    f = np.roll(filled, d, a)[..., None]; acc += np.roll(img, d, a) * f; cnt += f
+            img[new] = (acc / np.maximum(cnt, 1))[new]
+        filled |= new
+    return C, E
+
+
+def build_layer(hero, spec, P, delete):
+    folder = f"{ASSETS}/{spec['asset']}"
+    credit(folder)
+    if spec.get('mat_file'): credit(os.path.dirname(f"{ASSETS}/{spec['mat_file']}"))
+    clo_path = next(f for f in os.listdir(folder) if f.endswith('.mhclo'))
+    clo = parse_mhclo(f'{folder}/{clo_path}')
+    if spec.get('hides_body', True): delete.update(clo['delete'])
+    v, vt, faces = parse_obj(f"{folder}/{clo['obj']}")
+    assert len(v) == len(clo['refs']), (spec['asset'], len(v), len(clo['refs']))
+    pos = fit(clo, P)
+    if spec.get('inflate'):
+        pos = pos + vertex_normals(pos, faces) * spec['inflate']
+    si, sw = weights_for(clo)
+    nrm = vertex_normals(pos, faces)
+    # optional: keep only the pieces that move with chosen game bones (e.g. just the chest plate of an armour set)
+    if spec.get('keep_bones') is not None:
+        kb = set(spec['keep_bones'])
+        faces = [f for f in faces if np.mean([si[c[0], 0] in kb for c in f]) >= 0.5]
+        # grow to whole connected pieces so plates are never cut in half
+        if spec.get('whole_pieces', True):
+            par = list(range(len(v)))
+            def find(x):
+                while par[x] != x: par[x] = par[par[x]]; x = par[x]
+                return x
+            _, _, allf = parse_obj(f"{folder}/{clo['obj']}")
+            for f in allf:
+                r0 = find(f[0][0])
+                for c in f[1:]: par[find(c[0])] = r0
+            keep_roots = {find(c[0]) for f in faces for c in f}
+            faces = [f for f in allf if find(f[0][0]) in keep_roots]
+    lim = spec.get('max_verts', MAX_VERTS); nused = len({c[0] for f in faces for c in f})
+    if nused > lim:
+        n0 = nused; pos, faces, vt, si, sw = decimate(pos, faces, vt, si, sw, lim * len(pos) / nused)
+        nrm = vertex_normals(pos, faces)
+        if spec.get('design'): _bake = (pos, nrm, si[:, 0])
+        print('   ', spec['slot'], 'decimated', n0, '->', len({c[0] for f in faces for c in f}))
+    # split vertices by (position, uv) so UV seams keep their own texture coordinates; normals stay welded
+    key = {}; vp, vu, vn, vi_, vw = [], [], [], [], []; idx = []
+    for f in faces:
+        ids = []
+        for (pv, tv) in f:
+            k = (pv, tv)
+            if k not in key:
+                key[k] = len(vp); vp.append(pos[pv]); vn.append(nrm[pv]); vi_.append(si[pv]); vw.append(sw[pv])
+                vu.append(vt[tv] if tv >= 0 else (0, 0))
+            ids.append(key[k])
+        for k in range(1, len(ids) - 1): idx += [ids[0], ids[k], ids[k + 1]]
+    if spec.get('design'):
+        _bake = (pos, nrm, si[:, 0])
+    mat = parse_mhmat(f"{folder}/{clo['material']}") if clo['material'] and os.path.exists(f"{folder}/{clo['material']}") else {}
+    if spec.get('mat_file'):
+        mf = f"{ASSETS}/{spec['mat_file']}"; mat = parse_mhmat(mf); folder_tex = os.path.dirname(mf)
+    else:
+        folder_tex = folder
+    m = {'name': spec['asset'].split('/')[-1], 'rough': spec.get('rough', 0.6), 'metal': spec.get('metal', 0.0),
+         'color': spec.get('color', '#ffffff'), 'side': spec.get('side', 'front'), 'emissive': spec.get('emissive'),
+         'sheen': spec.get('sheen', 0), 'clearcoat': spec.get('clearcoat', 0), 'emissiveIntensity': spec.get('emissiveIntensity', 1), 'emissiveMap': spec.get('emissive_from_map', False)}
+    size = spec.get('tex', 1024); tag = f"{hero}-{spec['slot']}"
+    if mat.get('diffuseTexture') and not spec.get('no_map') and not spec.get('design'):
+        im = load_img(f"{folder_tex}/{os.path.basename(mat['diffuseTexture'])}", size)
+        if spec.get('recolor'): im = recolor(im, spec['recolor'])
+        m['map'] = save_webp(im, tag + '-c'); m['alphaTest'] = 0.5 if im.mode == 'RGBA' and spec.get('cutout') else None
+        m['transparent'] = bool(im.mode == 'RGBA' and spec.get('blend'))
+    if mat.get('normalmapTexture') and not spec.get('no_normal'):
+        m['normalMap'] = save_webp(load_img(f"{folder_tex}/{os.path.basename(mat['normalmapTexture'])}", size).convert('RGB'), tag + '-n', 90)
+        m['normalScale'] = spec.get('normalScale', float(mat.get('normalmapIntensity', 1)))
+    if spec.get('design'):
+        S = spec.get('tex', 1024); bp, bn, bb = _bake
+        vpos = np.array([bp[k[0]] for k in key]); vnr = np.array([bn[k[0]] for k in key]); vbn = np.array([bb[k[0]] for k in key])
+        J = {'chest': B['head'](P, 'spine02'), 'neck': B['head'](P, 'neck01'), 'pelvis': (B['head'](P, 'upperleg01.R') + B['head'](P, 'upperleg01.L')) / 2}
+        hd = B['head']
+        for sd in ('L', 'R'):
+            J['shoulder' + sd] = hd(P, f'upperarm01.{sd}'); J['elbow' + sd] = hd(P, f'lowerarm01.{sd}'); J['wrist' + sd] = hd(P, f'wrist.{sd}')
+            J['hip' + sd] = hd(P, f'upperleg01.{sd}'); J['knee' + sd] = hd(P, f'lowerleg01.{sd}'); J['ankle' + sd] = hd(P, f'foot.{sd}')
+        C, E = bake_design(DESIGNS[spec['design']], S, vpos, vnr, vbn, vu, idx, J)
+        m['map'] = save_webp(Image.fromarray((C * 255).astype(np.uint8)), tag + '-d', 88); m['color'] = '#ffffff'
+        if E.max() > 0.01:
+            m['emissiveMap'] = save_webp(Image.fromarray((E * 255).astype(np.uint8)), tag + '-e', 85); m['emissive'] = '#ffffff'; m['emissiveIntensity'] = spec.get('glow', 1.6)
+    rp, mp = mat.get('roughnessmapTexture'), mat.get('metallicmapTexture')
+    if rp or mp:
+        r = load_img(f'{folder_tex}/{os.path.basename(rp)}', size).convert('L') if rp else None
+        mm = load_img(f'{folder_tex}/{os.path.basename(mp)}', size).convert('L') if mp else None
+        sz = (r or mm).size
+        z = Image.new('L', sz, 255)
+        orm = Image.merge('RGB', (z, r.resize(sz) if r else Image.new('L', sz, 255), mm.resize(sz) if mm else Image.new('L', sz, 0)))
+        m['ormMap'] = save_webp(orm, tag + '-rm', 85)
+        if not rp: m['rough'] = spec.get('rough', 0.6)
+        if mp: m['metal'] = spec.get('metal', 1.0)
+    return {'pos': to_game(np.array(vp)).astype(np.float32), 'nrm': to_game(np.array(vn)).astype(np.float32),
+            'uv': np.array(vu, np.float32), 'idx': np.array(idx, np.uint32), 'si': np.array(vi_, np.uint8), 'sw': np.array(vw, np.uint8), 'mat': m,
+            'slot': spec['slot']}
+
+
+CREDITS = {}
+def credit(folder):
+    a, lic = 'unknown', 'CC0'
+    for f in os.listdir(folder):
+        if f.endswith(('.mhclo', '.mhmat')):
+            for ln in open(f'{folder}/{f}', encoding='utf-8', errors='replace'):
+                l = ln.strip().lstrip('#').strip()
+                if l.lower().startswith('author'): a = l.split(None, 1)[1].lstrip(':').strip() if len(l.split(None, 1)) > 1 else a
+                if l.lower().startswith('license'): lic = l.split(None, 1)[1].lstrip(':').strip() if len(l.split(None, 1)) > 1 else lic
+    CREDITS[os.path.relpath(folder, ASSETS)] = (a, lic)
+
+def build_hero(hid, spec):
+    import glob
+    for f in glob.glob(f'{OUT}/tex/{hid}-*'): os.remove(f)
+    P = shaped(VARIANTS[spec['body']]).copy()
+    P[used_arr] = fists(P)          # posed body (fists) with helpers left at rest
+    delete = set()
+    layers = [build_layer(hid, l, P, delete) for l in spec['layers']]
+    # body triangles that are entirely hidden under clothes are dropped
+    dl = np.array([remap[i] for i in delete if i in remap], np.int64)
+    hidden = np.zeros(N, bool); hidden[dl] = True
+    keep = ~hidden[tris].all(axis=1)
+    body_idx = tris[keep].astype(np.uint16 if N < 65536 else np.uint32)
+    blobs, off = [], 0
+    def push(a):
+        nonlocal off
+        b = a.tobytes(); pad = (-len(b)) % 4; blobs.append(b + b'\0' * pad); o = off; off += len(b) + pad; return o
+    meta = {'id': hid, 'body': spec['body'], 'bodyIndex': push(body_idx), 'bodyIndexCount': int(body_idx.size), 'bodyUV': push(BODY_UV), 'gear': spec.get('gear'), 'costumeHead': bool(spec.get('costumeHead')), 'stretchy': bool(spec.get('stretchy')), 'layers': []}
+    sk = spec.get('skin', {'asset': 'skins/young_caucasian_male'})
+    sf = f"{ASSETS}/{sk['asset']}"; credit(sf); smat = parse_mhmat(next(f'{sf}/{x}' for x in os.listdir(sf) if x.endswith('.mhmat')))
+    im = load_img(f"{sf}/{os.path.basename(smat['diffuseTexture'])}", sk.get('tex', 1024))
+    if sk.get('recolor'): im = recolor(im, sk['recolor'])
+    if spec.get('bodyPaint'):
+        hd = B['head']; Pb = P[used_arr]
+        nb = vertex_normals(Pb, [[(int(a), 0), (int(b), 0), (int(c), 0)] for a, b, c in tris])
+        Jp = {'chest': hd(P, 'spine02'), 'neck': hd(P, 'neck01'), 'pelvis': (hd(P, 'upperleg01.R') + hd(P, 'upperleg01.L')) / 2}
+        colr = getattr(DZ, spec['bodyPaint'] + '_paint')(Pb, nb, skin_i[:, 0], Jp, hd(P, 'eye.L'), hd(P, 'eye.R'))
+        bc = np.zeros((N, 4), np.uint8); bc[:, :3] = np.clip((colr ** 2.2) * 255, 0, 255).astype(np.uint8); bc[:, 3] = 255  # linear, as three.js expects
+        if spec.get('smoothHead'):  # inflatable: the head becomes a smooth vinyl dome (no nose, brow or ears)
+            sel = set(np.nonzero(skin_i[:, 0] == 1)[0].tolist())
+            Ps = B['smooth'](Pb, sel, it=70, lams=(0.55,))
+            hc = Pb[list(sel)].mean(0); dd = Ps[list(sel)] - hc; Ps[list(sel)] = hc + dd * 1.16  # re-inflate after shrinking
+            meta['bodyPos'] = push(to_game(Ps).astype(np.float16)); meta['bodyPosFmt'] = 'h'
+        meta['bodyColor'] = push(bc); meta['bodyMat'] = spec.get('bodyMat', {'rough': 0.3, 'clearcoat': 1.0})
+    meta['skin'] = {'map': save_webp(im.convert('RGB'), f'{hid}-skin', 85), 'rough': sk.get('rough', 0.55), 'sheen': sk.get('sheen', 0.25), 'color': sk.get('color', '#ffffff')}
+    for L in layers:
+        n = len(L['pos']); ii = L['idx']; it = 'u16' if n < 65536 else 'u32'
+        meta['layers'].append({'slot': L['slot'], 'count': n, 'index': push(ii.astype(np.uint16 if it == 'u16' else np.uint32)), 'indexCount': int(ii.size), 'indexType': it,
+                               'pos': push(L['pos'].astype(np.float16)), 'nrm': push(np.clip(np.round(L['nrm'] * 127), -127, 127).astype(np.int8)),
+                               'uv': push(L['uv'].astype(np.float16)), 'skinIndex': push(L['si']), 'skinWeight': push(L['sw']), 'mat': L['mat'], 'fmt': 'h'})
+    open(f'{OUT}/{hid}.bin', 'wb').write(b''.join(blobs))
+    json.dump(meta, open(f'{OUT}/{hid}.json', 'w'), indent=1)
+    tv = sum(len(L['pos']) for L in layers)
+    print(hid, 'layers', len(layers), 'verts', tv, 'body tris kept', int(keep.sum()), '/', len(tris), 'bytes', off)
+
+
+MAX_VERTS = 16000
+HEROES = json.load(open(f'{MH}/heroes.json'))
+for hid, spec in HEROES.items():
+    if ONLY and hid not in ONLY: continue
+    build_hero(hid, spec)
+
+ids = sorted(json.load(open(f'{OUT}/index.json')) if os.path.exists(f'{OUT}/index.json') else [])
+with open(f'{OUT}/CREDITS.md', 'w') as fh:
+    fh.write('# Paragon Clash hero outfits: asset credits\n\nClothing, armour, hair, eyes and skin textures come from the MakeHuman community asset packs\n'
+             '(static.makehumancommunity.org/assets/assetpacks), fitted, recoloured and re-textured by mh/build_heroes.py.\n'
+             'Costume designs (panels, stripes, emblems, glow lines) are original, baked by mh/designs.py.\n\n| Asset | Author | Licence |\n|---|---|---|\n')
+    for k, (a, lic) in sorted(CREDITS.items()): fh.write(f'| {k} | {a} | {lic} |\n')

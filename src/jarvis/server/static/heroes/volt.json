@@ -1,0 +1,103 @@
+{
+ "id": "volt",
+ "body": "hero",
+ "bodyIndex": 0,
+ "bodyIndexCount": 25824,
+ "bodyUV": 51648,
+ "gear": null,
+ "costumeHead": true,
+ "stretchy": false,
+ "layers": [
+  {
+   "slot": "suit",
+   "count": 16680,
+   "index": 158688,
+   "indexCount": 95328,
+   "indexType": "u16",
+   "pos": 349344,
+   "nrm": 449424,
+   "uv": 499464,
+   "skinIndex": 566184,
+   "skinWeight": 632904,
+   "mat": {
+    "name": "matcreator_mc-bodysuit-2021",
+    "rough": 0.55,
+    "metal": 0.1,
+    "color": "#ffffff",
+    "side": "front",
+    "emissive": "#ffffff",
+    "sheen": 0,
+    "clearcoat": 0.4,
+    "emissiveIntensity": 1.6,
+    "emissiveMap": "tex/volt-suit-e.webp",
+    "normalMap": "tex/volt-suit-n.webp",
+    "normalScale": 0.3,
+    "map": "tex/volt-suit-d.webp",
+    "ormMap": "tex/volt-suit-rm.webp"
+   },
+   "fmt": "h"
+  },
+  {
+   "slot": "armor",
+   "count": 17025,
+   "index": 699624,
+   "indexCount": 95988,
+   "indexType": "u16",
+   "pos": 891600,
+   "nrm": 993752,
+   "uv": 1044828,
+   "skinIndex": 1112928,
+   "skinWeight": 1181028,
+   "mat": {
+    "name": "matcreator_mc-scifi-armor_helios",
+    "rough": 0.32,
+    "metal": 0.6,
+    "color": "#ffffff",
+    "side": "front",
+    "emissive": null,
+    "sheen": 0,
+    "clearcoat": 0.6,
+    "emissiveIntensity": 1,
+    "emissiveMap": false,
+    "map": "tex/volt-armor-c.webp",
+    "alphaTest": null,
+    "transparent": false
+   },
+   "fmt": "h"
+  },
+  {
+   "slot": "gloves",
+   "count": 8898,
+   "index": 1249128,
+   "indexCount": 43392,
+   "indexType": "u16",
+   "pos": 1335912,
+   "nrm": 1389300,
+   "uv": 1415996,
+   "skinIndex": 1451588,
+   "skinWeight": 1487180,
+   "mat": {
+    "name": "culturalibre_hero-heroine_gloves_2",
+    "rough": 0.4,
+    "metal": 0.2,
+    "color": "#ffffff",
+    "side": "front",
+    "emissive": null,
+    "sheen": 0,
+    "clearcoat": 0,
+    "emissiveIntensity": 1,
+    "emissiveMap": false,
+    "map": "tex/volt-gloves-c.webp",
+    "alphaTest": null,
+    "transparent": false
+   },
+   "fmt": "h"
+  }
+ ],
+ "skin": {
+  "map": "tex/volt-skin.webp",
+  "rough": 0.55,
+  "sheen": 0.25,
+  "color": "#ffffff"
+ }
+}

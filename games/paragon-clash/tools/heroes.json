@@ -1,0 +1,475 @@
+{
+ "warden": {
+  "body": "hero",
+  "layers": [
+   {
+    "slot": "suit",
+    "asset": "clothes/matcreator_mc-bodysuit-2021",
+    "no_map": true,
+    "color": "#1b1f27",
+    "rough": 0.75,
+    "metal": 0.0,
+    "tex": 1024,
+    "normalScale": 0.35,
+    "design": "warden"
+   },
+   {
+    "slot": "armor",
+    "asset": "clothes/matcreator_mc-scifi-armor_guardian",
+    "recolor": {
+     "tint": [
+      120,
+      128,
+      145
+     ],
+     "gain": 1.2
+    },
+    "rough": 0.42,
+    "metal": 0.85,
+    "tex": 1024
+   },
+   {
+    "slot": "chest",
+    "asset": "clothes/matcreator_mc-scifi-armor_helios",
+    "keep_bones": [
+     12,
+     0
+    ],
+    "recolor": {
+     "tint": [
+      95,
+      102,
+      118
+     ],
+     "gain": 1.25
+    },
+    "rough": 0.4,
+    "metal": 0.85,
+    "tex": 1024
+   },
+   {
+    "slot": "cowl",
+    "asset": "clothes/culturalibre_hero_mask_5",
+    "recolor": {
+     "tint": [
+      60,
+      64,
+      76
+     ],
+     "gain": 1.2
+    },
+    "rough": 0.5,
+    "metal": 0.1,
+    "tex": 512
+   },
+   {
+    "slot": "gloves",
+    "asset": "clothes/culturalibre_hero-heroine_gloves_3",
+    "recolor": {
+     "tint": [
+      60,
+      62,
+      70
+     ],
+     "gain": 1.1
+    },
+    "rough": 0.5,
+    "metal": 0.05,
+    "tex": 512
+   }
+  ],
+  "skin": {
+   "asset": "skins/young_caucasian_male",
+   "tex": 1024
+  }
+ },
+ "volt": {
+  "body": "hero",
+  "skin": {
+   "asset": "skins/young_caucasian_male"
+  },
+  "layers": [
+   {
+    "slot": "suit",
+    "asset": "clothes/matcreator_mc-bodysuit-2021",
+    "no_map": true,
+    "color": "#1f3c8f",
+    "rough": 0.55,
+    "metal": 0.1,
+    "normalScale": 0.3,
+    "clearcoat": 0.4,
+    "design": "volt",
+    "tex": 1024
+   },
+   {
+    "slot": "armor",
+    "asset": "clothes/matcreator_mc-scifi-armor_helios",
+    "recolor": {
+     "tint": [
+      235,
+      240,
+      250
+     ],
+     "gain": 1.35
+    },
+    "rough": 0.32,
+    "metal": 0.6,
+    "clearcoat": 0.6
+   },
+   {
+    "slot": "gloves",
+    "asset": "clothes/culturalibre_hero-heroine_gloves_2",
+    "recolor": {
+     "tint": [
+      40,
+      80,
+      190
+     ],
+     "gain": 1.4
+    },
+    "rough": 0.4,
+    "metal": 0.2,
+    "tex": 512
+   }
+  ],
+  "costumeHead": true
+ },
+ "flux": {
+  "body": "youth",
+  "skin": {
+   "asset": "skins/young_african_male"
+  },
+  "layers": [
+   {
+    "slot": "suit",
+    "asset": "clothes/matcreator_mc-skinsuit_2022",
+    "no_map": true,
+    "color": "#4a2596",
+    "rough": 0.55,
+    "normalScale": 0.7,
+    "sheen": 0.5,
+    "design": "flux",
+    "tex": 1024
+   },
+   {
+    "slot": "gloves",
+    "asset": "clothes/culturalibre_hero-heroine_gloves_3",
+    "recolor": {
+     "tint": [
+      40,
+      30,
+      60
+     ],
+     "gain": 1.2
+    },
+    "rough": 0.5,
+    "tex": 512
+   },
+   {
+    "slot": "boots",
+    "asset": "clothes/culturalibre_hero_boots_2",
+    "recolor": {
+     "tint": [
+      35,
+      28,
+      55
+     ],
+     "gain": 1.2
+    },
+    "rough": 0.45,
+    "tex": 512
+   },
+   {
+    "slot": "hair",
+    "asset": "hair/short04",
+    "cutout": true,
+    "rough": 0.7,
+    "side": "double",
+    "tex": 512,
+    "hides_body": false,
+    "recolor": {
+     "tint": [
+      40,
+      30,
+      26
+     ],
+     "gain": 0.9
+    }
+   },
+   {
+    "slot": "eyes",
+    "asset": "eyes/high-poly",
+    "mat_file": "eyes/materials/brown.mhmat",
+    "rough": 0.15,
+    "clearcoat": 1.0,
+    "tex": 256,
+    "hides_body": false
+   },
+   {
+    "slot": "brows",
+    "asset": "eyebrows/eyebrow001",
+    "cutout": true,
+    "rough": 0.8,
+    "tex": 256,
+    "hides_body": false,
+    "side": "double"
+   },
+   {
+    "slot": "lashes",
+    "asset": "eyelashes/eyelashes01",
+    "cutout": true,
+    "rough": 0.8,
+    "tex": 256,
+    "hides_body": false,
+    "side": "double"
+   }
+  ]
+ },
+ "aerion": {
+  "body": "hero",
+  "skin": {
+   "asset": "skins/young_caucasian_male2"
+  },
+  "cape": true,
+  "layers": [
+   {
+    "slot": "suit",
+    "asset": "clothes/matcreator_mc-bodysuit-2021",
+    "no_map": true,
+    "color": "#a3121f",
+    "rough": 0.6,
+    "metal": 0.0,
+    "normalScale": 0.3,
+    "sheen": 0.5,
+    "design": "aerion",
+    "tex": 1024
+   },
+   {
+    "slot": "armor",
+    "asset": "clothes/matcreator_mc-scifi-armor_guardian",
+    "recolor": {
+     "tint": [
+      245,
+      205,
+      120
+     ],
+     "gain": 1.3
+    },
+    "rough": 0.3,
+    "metal": 0.9
+   },
+   {
+    "slot": "chest",
+    "asset": "clothes/matcreator_mc-scifi-armor_helios",
+    "keep_bones": [
+     12
+    ],
+    "recolor": {
+     "tint": [
+      240,
+      236,
+      228
+     ],
+     "gain": 1.35
+    },
+    "rough": 0.35,
+    "metal": 0.4,
+    "clearcoat": 0.5
+   },
+   {
+    "slot": "hair",
+    "asset": "hair/short02",
+    "cutout": true,
+    "rough": 0.65,
+    "side": "double",
+    "tex": 512,
+    "hides_body": false,
+    "recolor": {
+     "tint": [
+      200,
+      150,
+      80
+     ],
+     "gain": 1.5,
+     "mix": 0.7
+    }
+   },
+   {
+    "slot": "eyes",
+    "asset": "eyes/high-poly",
+    "mat_file": "eyes/materials/blue.mhmat",
+    "rough": 0.15,
+    "clearcoat": 1.0,
+    "tex": 256,
+    "hides_body": false
+   },
+   {
+    "slot": "brows",
+    "asset": "eyebrows/eyebrow001",
+    "cutout": true,
+    "rough": 0.8,
+    "tex": 256,
+    "hides_body": false,
+    "side": "double"
+   },
+   {
+    "slot": "lashes",
+    "asset": "eyelashes/eyelashes01",
+    "cutout": true,
+    "rough": 0.8,
+    "tex": 256,
+    "hides_body": false,
+    "side": "double"
+   }
+  ]
+ },
+ "kitsune": {
+  "body": "female",
+  "skin": {
+   "asset": "skins/young_asian_female"
+  },
+  "gear": "kitsune-tail",
+  "layers": [
+   {
+    "slot": "suit",
+    "asset": "clothes/matcreator_mc-skinsuit_2022",
+    "no_map": true,
+    "color": "#15161b",
+    "rough": 0.55,
+    "normalScale": 0.7,
+    "sheen": 0.3,
+    "design": "kitsune",
+    "tex": 1024
+   },
+   {
+    "slot": "armor",
+    "asset": "clothes/matcreator_mc-scifi-armor_guardian",
+    "recolor": {
+     "tint": [
+      255,
+      128,
+      30
+     ],
+     "gain": 1.25
+    },
+    "rough": 0.35,
+    "metal": 0.7
+   },
+   {
+    "slot": "claws",
+    "asset": "clothes/culturalibre_hand_claws",
+    "recolor": {
+     "tint": [
+      235,
+      235,
+      245
+     ],
+     "gain": 1.4
+    },
+    "rough": 0.2,
+    "metal": 0.95,
+    "tex": 256,
+    "hides_body": false
+   },
+   {
+    "slot": "gloves",
+    "asset": "clothes/culturalibre_hero-heroine_gloves_3",
+    "recolor": {
+     "tint": [
+      30,
+      30,
+      36
+     ],
+     "gain": 1.2
+    },
+    "rough": 0.45,
+    "tex": 512
+   }
+  ],
+  "costumeHead": true
+ },
+ "graven": {
+  "body": "brute",
+  "skin": {
+   "asset": "skins/young_african_male"
+  },
+  "layers": [
+   {
+    "slot": "suit",
+    "asset": "clothes/matcreator_mc-bodysuit-2021",
+    "no_map": true,
+    "color": "#1a1222",
+    "rough": 0.6,
+    "normalScale": 0.35,
+    "design": "graven",
+    "tex": 1024
+   },
+   {
+    "slot": "armor",
+    "asset": "clothes/matcreator_mc-scifi-armor_jupiter7",
+    "recolor": {
+     "tint": [
+      110,
+      70,
+      160
+     ],
+     "gain": 1.35
+    },
+    "rough": 0.35,
+    "metal": 0.85,
+    "clearcoat": 0.4
+   },
+   {
+    "slot": "horns",
+    "asset": "clothes/culturalibre_minotaur_horns",
+    "recolor": {
+     "tint": [
+      200,
+      190,
+      220
+     ],
+     "gain": 1.1
+    },
+    "rough": 0.4,
+    "metal": 0.2,
+    "tex": 512,
+    "hides_body": false
+   }
+  ],
+  "costumeHead": true
+ },
+ "flailo": {
+  "body": "hero",
+  "stretchy": true,
+  "bodyPaint": "flailo",
+  "bodyMat": {
+   "rough": 0.28,
+   "clearcoat": 1.0
+  },
+  "layers": [
+   {
+    "slot": "suit",
+    "asset": "clothes/matcreator_mc-skinsuit_2022",
+    "design": "flailo",
+    "no_normal": true,
+    "inflate": 0.07,
+    "rough": 0.28,
+    "clearcoat": 1.0,
+    "tex": 1024,
+    "glow": 0
+   },
+   {
+    "slot": "gloves",
+    "asset": "clothes/culturalibre_hero-heroine_gloves_3",
+    "no_map": true,
+    "color": "#fff8ea",
+    "inflate": 0.03,
+    "rough": 0.3,
+    "clearcoat": 1.0,
+    "tex": 256
+   }
+  ],
+  "gear": "flailo-crown",
+  "smoothHead": true
+ }
+}

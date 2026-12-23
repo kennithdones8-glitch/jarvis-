@@ -1,0 +1,103 @@
+{
+ "id": "graven",
+ "body": "brute",
+ "bodyIndex": 0,
+ "bodyIndexCount": 45480,
+ "bodyUV": 90960,
+ "gear": null,
+ "costumeHead": true,
+ "stretchy": false,
+ "layers": [
+  {
+   "slot": "suit",
+   "count": 16670,
+   "index": 198000,
+   "indexCount": 95328,
+   "indexType": "u16",
+   "pos": 388656,
+   "nrm": 488676,
+   "uv": 538688,
+   "skinIndex": 605368,
+   "skinWeight": 672048,
+   "mat": {
+    "name": "matcreator_mc-bodysuit-2021",
+    "rough": 0.6,
+    "metal": 1.0,
+    "color": "#ffffff",
+    "side": "front",
+    "emissive": "#ffffff",
+    "sheen": 0,
+    "clearcoat": 0,
+    "emissiveIntensity": 1.6,
+    "emissiveMap": "tex/graven-suit-e.webp",
+    "normalMap": "tex/graven-suit-n.webp",
+    "normalScale": 0.35,
+    "map": "tex/graven-suit-d.webp",
+    "ormMap": "tex/graven-suit-rm.webp"
+   },
+   "fmt": "h"
+  },
+  {
+   "slot": "armor",
+   "count": 16060,
+   "index": 738728,
+   "indexCount": 79794,
+   "indexType": "u16",
+   "pos": 898316,
+   "nrm": 994676,
+   "uv": 1042856,
+   "skinIndex": 1107096,
+   "skinWeight": 1171336,
+   "mat": {
+    "name": "matcreator_mc-scifi-armor_jupiter7",
+    "rough": 0.35,
+    "metal": 0.85,
+    "color": "#ffffff",
+    "side": "front",
+    "emissive": null,
+    "sheen": 0,
+    "clearcoat": 0.4,
+    "emissiveIntensity": 1,
+    "emissiveMap": false,
+    "map": "tex/graven-armor-c.webp",
+    "alphaTest": null,
+    "transparent": false
+   },
+   "fmt": "h"
+  },
+  {
+   "slot": "horns",
+   "count": 1210,
+   "index": 1235576,
+   "indexCount": 7104,
+   "indexType": "u16",
+   "pos": 1249784,
+   "nrm": 1257044,
+   "uv": 1260676,
+   "skinIndex": 1265516,
+   "skinWeight": 1270356,
+   "mat": {
+    "name": "culturalibre_minotaur_horns",
+    "rough": 0.4,
+    "metal": 0.2,
+    "color": "#ffffff",
+    "side": "front",
+    "emissive": null,
+    "sheen": 0,
+    "clearcoat": 0,
+    "emissiveIntensity": 1,
+    "emissiveMap": false,
+    "map": "tex/graven-horns-c.webp",
+    "alphaTest": null,
+    "transparent": false
+   },
+   "fmt": "h"
+  }
+ ],
+ "skin": {
+  "map": "tex/graven-skin.webp",
+  "rough": 0.55,
+  "sheen": 0.25,
+  "color": "#ffffff"
+ }
+}

@@ -60,7 +60,7 @@ def test_the_body_meshes_are_whole_and_credited():
     assert set(meta["variants"]) == {"hero", "brute", "youth", "female"}
 
 
-MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d")
+MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d", "outfits")
 
 
 def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(dash):
@@ -75,10 +75,35 @@ def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(da
         assert f"from './modules/{name}.js'" in js
     for name in MODULES:
         code = (STATIC / "modules" / f"{name}.js").read_text()
-        for banned in ("fetch(", "XMLHttpRequest", "WebSocket", "http://", "https://", "eval(", "new Function", "innerHTML"):
+        for banned in ("XMLHttpRequest", "WebSocket", "http://", "https://", "eval(", "new Function", "innerHTML"):
             assert banned not in code, (name, banned)
+        fetches = re.findall(r"fetch\(([^)]*)\)", code)
+        if name == "outfits":   # the outfit loader reads only the game's own heroes/ folder
+            assert fetches and all(re.match(r"new URL\([`']heroes/", f) for f in fetches), fetches
+        else:
+            assert not fetches, (name, fetches)
         if name != "pipeline":
             assert "localStorage" not in code, name
     # the one thing kept on the device: the graphics quality choice
     assert re.findall(r"localStorage\.(\w+)\(", (STATIC / "modules" / "pipeline.js").read_text()) == ["getItem", "setItem"]
     assert "const QKEY = 'pc3d-quality'" in (STATIC / "modules" / "pipeline.js").read_text()
+
+
+def test_hero_outfits_are_served_only_by_exact_name_and_credited(dash):
+    import json
+    d, *_ = dash
+    ids = json.loads((STATIC / "heroes" / "index.json").read_text())
+    assert ids and set(ids) <= {"warden", "volt", "flux", "aerion", "kitsune", "graven", "flailo"}
+    for hid in ids:
+        meta = json.loads((STATIC / "heroes" / f"{hid}.json").read_text())
+        for path in (f"/static/heroes/{hid}.json", f"/static/heroes/{hid}.bin"):
+            assert call(d, path)[0] == 200 and call(d, path, cookie=False)[0] == 401
+        for layer in meta["layers"]:
+            for key in ("map", "normalMap", "ormMap", "emissiveMap"):
+                if isinstance(layer["mat"].get(key), str):
+                    assert call(d, "/static/heroes/" + layer["mat"][key])[0] == 200
+    for bad in ("/static/heroes/../app.py", "/static/heroes/someone.json", "/static/heroes/tex/x.png", "/static/heroes/CREDITS.md"):
+        assert call(d, bad)[0] == 404
+    credits = (STATIC / "heroes" / "CREDITS.md").read_text()
+    assert "CC0" in credits and "MakeHuman" in credits
+    assert "from './modules/outfits.js'" in (STATIC / "paragon3d.js").read_text()

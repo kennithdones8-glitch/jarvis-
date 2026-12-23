@@ -5,6 +5,7 @@ import * as T from './three-bundle.js';
 import { createPipeline, makeEnvScene, costumeShaderPatch } from './modules/pipeline.js';
 import { createVFX } from './modules/vfx3d.js';
 import * as Anim from './modules/anim3d.js';
+import { loadOutfits, buildOutfit, skinMaterial } from './modules/outfits.js'; // [outfits] modelled clothing and armour
 import { build as buildForgeArena } from './modules/arena-forge.js';
 import { build as buildNeonArena } from './modules/arena-neon.js';
 import { build as buildRoofArena } from './modules/arena-roof.js';
@@ -44,6 +45,8 @@ const BODY = R ? await (async () => {
       si: new Uint8Array(bin, meta.skinIndex, n * 4), sw: new Uint8Array(bin, meta.skinWeight, n * 4), part: new Uint8Array(bin, meta.part, n), v: J };
   } catch (e) { console.warn('Paragon Clash: body meshes unavailable, using built-in shapes', e); return null; }
 })() : null;
+// [outfits] modelled clothing/armour per hero (falls back to the painted costume when a hero has none)
+const OUTFITS = BODY ? await loadOutfits(T, import.meta.url) : {};
 if (R) init();
 
 function init() {
@@ -246,7 +249,7 @@ function basis(obj, fwd, up) { // local +x forward, +y up
 // The costume is painted in the shader from the body's rest-pose position (MakeHuman units), so seams, plates,
 // emblems and lenses stay sharp at any size. Zones: 0 suit, 1 plate, 2 dark, 3 accent glow, 4 skin, 5 belt,
 // 6 glove, 7 boot, 8 hair, 9 mask/white.
-const BODY_OF = { warden: 'hero', volt: 'hero', flux: 'youth', aerion: 'hero', kitsune: 'female', graven: 'brute' };
+const BODY_OF = { warden: 'hero', volt: 'hero', flux: 'youth', aerion: 'hero', kitsune: 'female', graven: 'brute', flailo: 'hero' };
 const GLSL_COMMON = `
 uniform vec3 uC[10]; uniform float uRg[10]; uniform float uMt[10];
 uniform vec3 uSh, uEl, uWr, uHp, uKn, uAn, uEye, uHC; uniform float uCh, uK, uFlash, uGlow, uTime;
@@ -441,6 +444,7 @@ const ZONE_ROUGH = { // [PIPELINE] retuned: matte fabric (sheen), satin armour (
   kitsune: [[.72, .5, .66, .3, .5, .58, .6, .56, .55, .34], [0, .12, 0, 0, 0, 0, 0, 0, 0, 0]],
   graven:  [[.56, .46, .6, .3, .52, .4, .52, .5, .55, .4], [.58, .72, .5, 0, 0, .8, .6, .6, 0, 0]],
   beast:   [[.72, .8, .7, .3, .55, .6, .7, .7, .55, .5], [0, .1, 0, 0, 0, 0, 0, 0, 0, 0]],
+  flailo:  [[.3, .3, .35, .3, .3, .3, .3, .3, .4, .3], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], // [outfits] glossy vinyl
 };
 
 // accessory geometry for one hero, in rest-pose body space (already scaled by k).
@@ -561,10 +565,12 @@ function heroGear(id, J, k, body) {
       for (let i = 0; i < 3; i++) { const b = V(sh.x - 0.3 + i * 0.3, sh.y + 0.55, z * (sh.z + 0.1)); rigid(taper([b, b.clone().add(V(-0.1, 0.5, z * 0.15))].map(v => v.multiplyScalar(k)), 0.1 * k, 0.01 * k, 6, 8), z > 0 ? 2 : 6, 15); }
     }
   }
-  if (id === 'kitsune') {
-    shell((x, y, z, pt) => gauntlet(x, y, z, pt, 0.3), () => 0.05);
-    shell((x, y, z, pt) => shin(x, y, z, pt), () => 0.05);
-    shell((x, y, z, pt) => pt === 10, () => 0.06);
+  if (id === 'kitsune' || id === 'kitsune-tail') { // [outfits] 'kitsune-tail' = only the ears and the sprung ponytail, worn over a modelled outfit
+    if (id === 'kitsune') {
+      shell((x, y, z, pt) => gauntlet(x, y, z, pt, 0.3), () => 0.05);
+      shell((x, y, z, pt) => shin(x, y, z, pt), () => 0.05);
+      shell((x, y, z, pt) => pt === 10, () => 0.06);
+    }
     const earO = plate([[-0.2, 0], [0.18, 0], [0.02, 0.72]], 0.06), earI = plate([[-0.11, 0.05], [0.1, 0.05], [0.01, 0.5]], 0.03, 0.01);
     // [anim3d] ears on bone 15, ponytail on the two-bone chain 13-14 (springs in modules/anim3d.js)
     for (const z of [1, -1]) { rigid(at(earO, V(HC.x - 0.05, top.y - 0.18, z * 0.4), [1, 1, 1], [z * -0.18, 0, 0.08]), 15, 19); rigid(at(earI, V(HC.x - 0.02, top.y - 0.16, z * 0.44), [1, 1, 1], [z * -0.18, 0, 0.08]), 15, 23); }
@@ -572,7 +578,15 @@ function heroGear(id, J, k, body) {
       const [si, sw] = Anim.chainWeights(pt, 13, 14, (J.headBase.y + 0.1) * k, (J.headBase.y - 0.6) * k); tag(pt, si, sw, 12); }
     rigid(at(new T.TorusGeometry(0.17, 0.05, 8, 16), V(HC.x - 0.82, J.headBase.y + 0.38, 0), [1, 1, 1], [0, Math.PI / 2, 0.6]), 13, 23);
   }
-  if (id === 'aerion') { hair(0.16, 0.55, 0); eyes(); shell((x, y, z, pt) => pt === 8 && y > kn.y - 0.1 && y < kn.y + 0.28, () => 0.07); }
+  if (id === 'flailo-crown') { // [outfits] Flailo's crown of vinyl flaps (the air-dancer top), on the head bone
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2, r = 0.36, b = V(HC.x - 0.1 + Math.cos(a) * r * 0.9, top.y - 0.42, Math.sin(a) * r);
+      const tip = b.clone().add(V(Math.cos(a) * 0.35 - 0.15, 0.75 + 0.2 * Math.sin(i * 2.3), Math.sin(a) * 0.4));
+      const mid = b.clone().lerp(tip, 0.5).add(V(0.05 * Math.sin(i), 0.1, 0));
+      rigid(taper([b, mid, tip].map(v => v.multiplyScalar(k)), 0.13 * k, 0.03 * k), 1, 14);
+    }
+  }
+    if (id === 'aerion') { hair(0.16, 0.55, 0); eyes(); shell((x, y, z, pt) => pt === 8 && y > kn.y - 0.1 && y < kn.y + 0.28, () => 0.07); }
   if (id === 'flux') { hair(0.2, 0, 0.35); eyes(); shell((x, y, z, pt) => knee(x, y, z, pt, 0.42), () => 0.07); }
   return out;
 }
@@ -596,7 +610,7 @@ class Hero {
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const L = { th: dist(sk.hf, sk.k1), sh: dist(sk.k1, sk.f1), ua: dist(sk.sh, sk.e1), fa: dist(sk.e1, sk.h1) };
     this.L = L;
-    if (BODY && !D.tube) {
+    if (BODY && (!D.tube || (OUTFITS[this.id] && !this.beast))) { // [outfits] a modelled outfit replaces the tube build too
       this.human = true;
       this.buildHuman(f, sk, L);
       const m = this.m, g = this.g;
@@ -849,13 +863,15 @@ class Hero {
     this.len = { ua: dd('shoulder1', 'elbow1') * k * this.rA, fa: dd('elbow1', 'wrist1') * k * this.rF, th: dd('hip1', 'knee1') * k, sh: dd('knee1', 'ankle1') * k };
     this.rest = {}; for (const s of [1, 2]) this.rest[s] = { ua: J['elbow' + s].clone().sub(J['shoulder' + s]).normalize(), fa: J['wrist' + s].clone().sub(J['elbow' + s]).normalize(), th: J['knee' + s].clone().sub(J['hip' + s]).normalize(), sh: J['ankle' + s].clone().sub(J['knee' + s]).normalize() };
     // geometry: body + gear, merged
-    const n = BODY.n, pos = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) pos[i] = VB.pos[i] * k;
+    const OF = this.beast ? null : OUTFITS[id] && OUTFITS[id].body === BODY_OF[id] ? OUTFITS[id] : null; // [outfits]
+    const n = BODY.n, pos = new Float32Array(n * 3), srcP = OF && OF.bodyPos ? OF.bodyPos : VB.pos; for (let i = 0; i < n * 3; i++) pos[i] = srcP[i] * k; // [outfits] reshaped body (Flailo's vinyl head)
     const body = new T.BufferGeometry();
     body.setAttribute('position', new T.BufferAttribute(pos, 3)); body.setIndex(new T.BufferAttribute(BODY.index.slice(), 1)); body.computeVertexNormals();
+    if (OF) body.setIndex(new T.BufferAttribute(OF.bodyIndex.slice(), 1)); // [outfits] skin hidden under clothes is not drawn
     body.setAttribute('skinIndex', new T.BufferAttribute(BODY.si.slice(), 4)); body.setAttribute('skinWeight', new T.BufferAttribute(BODY.sw.slice(), 4, true));
     body.setAttribute('part', new T.BufferAttribute(BODY.part.slice(), 1));
     const geos = [body];
-    for (const g of heroGear(this.beast ? 'beast' : id, J0, k, { pos, nrm: body.attributes.normal.array })) geos.push(g);
+    if (!OF) for (const g of heroGear(this.beast ? 'beast' : id, J0, k, { pos, nrm: body.attributes.normal.array })) geos.push(g);
     // open-hand morph (relative): fists open for blasts and when hurt
     for (const g of geos) {
       const m = new Float32Array(g.attributes.position.count * 3);
@@ -867,13 +883,33 @@ class Hero {
     const [rg, mt] = ZONE_ROUGH[ck];
     const mat = this.cmat = costumeMaterial(ck, D, J0, k, { rough: rg, metal: mt, clearcoat: (id === 'volt' || id === 'graven') ? 0.6 : id === 'warden' ? 0.2 : 0, sheen: (id === 'aerion' || id === 'flux' || id === 'kitsune') ? 0.5 : 0.15 });
     this.m.mats.push(mat);
-    const sm = this.body = new T.SkinnedMesh(merged, mat);
+    if (OF && OF.bodyUV) merged.setAttribute('uv', new T.BufferAttribute(OF.bodyUV, 2)); // [outfits]
+    if (OF && OF.bodyColor) merged.setAttribute('color', new T.BufferAttribute(OF.bodyColor, 4, true));
+    let bodyMat = OF && OF.skin ? skinMaterial(T, OF) : mat; // [outfits] real skin where the body shows
+    if (OF && OF.skin) this.m.mats.push(bodyMat);
+    if (OF && OF.costumeHead) { // [outfits] helmeted heroes: head and neck keep the painted helmet (costume shader), the rest is skin
+      const ix = merged.index.array, pa = BODY.part, a = [], b = [];
+      for (let t = 0; t < ix.length; t += 3) { const hd = (p) => pa[p] === 3 || pa[p] === 2; (hd(ix[t]) && hd(ix[t + 1]) && hd(ix[t + 2]) ? b : a).push(ix[t], ix[t + 1], ix[t + 2]); }
+      merged.setIndex(new T.BufferAttribute(new Uint16Array(a.concat(b)), 1)); merged.clearGroups(); merged.addGroup(0, a.length, 0); merged.addGroup(a.length, b.length, 1);
+      bodyMat = [bodyMat, mat];
+    }
+    const sm = this.body = new T.SkinnedMesh(merged, bodyMat);
     sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false;
     const restAt = [J.pelvis, J.neck, J.shoulder1, J.elbow1, J.hip1, J.knee1, J.shoulder2, J.elbow2, J.hip2, J.knee2, J.ankle1, J.ankle2, J.chest, ...Anim.extraRest(J, k)];
     this.openAmt = 0;
     const bones = this.bones = restAt.map(p => { const b = new T.Bone(); b.position.copy(p); sm.add(b); return b; });
+    this.stretchy = !!(OF && OF.stretchy);
+    if (this.stretchy) for (const b of bones) { // [outfits] limb bones carry an extra stretch along their rest axis
+      b.userData.str = new T.Matrix4();
+      b.updateMatrix = function () { this.matrix.compose(this.position, this.quaternion, this.scale).multiply(this.userData.str); this.matrixWorldNeedsUpdate = true; };
+    }
     this.rig = new T.Group(); this.rig.add(sm); this.g.add(this.rig);
     sm.updateMatrixWorld(true); sm.bind(new T.Skeleton(bones));
+    if (OF) { this.outfit = buildOutfit(T, OF, k, sm.skeleton, sm.bindMatrix, this.rig); this.m.mats.push(...this.outfit.mats); } // [outfits]
+    if (OF && OF.gear) { // [outfits] selected painted gear pieces kept on top of the outfit (e.g. Kitsune's sprung ponytail)
+      const gg = heroGear(OF.gear, J0, k, { pos, nrm: body.attributes.normal.array });
+      if (gg.length) { const gm = gg.length > 1 ? T.mergeGeometries(gg) : gg[0]; const gs = new T.SkinnedMesh(gm, mat); gs.castShadow = true; gs.frustumCulled = false; this.rig.add(gs); gs.bind(sm.skeleton, sm.bindMatrix); }
+    }
     // feet on the ground in the idle pose
     this.lift = 0; const fk = this.fk(f, sk);
     this.lift = (J0.ankle1.y - VB.sole) * k - Math.min(fk[1].an.y, fk[2].an.y);
@@ -896,19 +932,40 @@ class Hero {
     const qT = qC;
     const out = { hip, U, F, qT, qP, chest };
     const src = { 1: [sk.sh, sk.e1, sk.h1, sk.hf, sk.k1, sk.f1], 2: [sk.sh2, sk.e2, sk.h2, sk.hb, sk.k2, sk.f2] };
+    const ex = this.stretchy ? this.elastic(f, src) : null;
     for (const s of [1, 2]) {
       const [a, e, h, hf, kk, ff] = src[s];
       const sh = J['shoulder' + s].clone().sub(J.chest).applyQuaternion(qC).add(chest);
       // limbs get depth: elbows and hands tuck toward the centre line, the lead knee turns out a little
       const sz = s === 1 ? 1 : -1, dep = (d, z) => { d.z = z; return d.normalize(); };
       const dE = dep(dir(a, e), -sz * 0.28), dH = dep(dir(e, h), -sz * 0.16), hp = J['hip' + s].clone().sub(J.pelvis).applyQuaternion(qP).add(hip), dK = dep(dir(hf, kk), sz * 0.08), dF = dir(kk, ff);
-      const el = sh.clone().addScaledVector(dE, len.ua), wr = el.clone().addScaledVector(dH, len.fa);
-      const kn = hp.clone().addScaledVector(dK, len.th), an = kn.clone().addScaledVector(dF, len.sh);
-      out[s] = { sh, el, wr, hp, kn, an, dE, dH, dK, dF };
+      // [outfits] stretchy heroes (Flailo): limbs follow the 2D segment lengths
+      const d2 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), Ls = this.L;
+      const st = this.stretchy ? [Math.max(1, d2(a, e) / Ls.ua), Math.max(1, d2(e, h) / Ls.fa), Math.max(1, d2(hf, kk) / Ls.th), Math.max(1, d2(kk, ff) / Ls.sh)].map(v => Math.min(v, 3)) : null;
+      if (st && ex) { const g = ex[s]; st[0] *= g[0]; st[1] *= g[0]; st[2] *= g[1]; st[3] *= g[1]; }
+      const el = sh.clone().addScaledVector(dE, len.ua * (st ? st[0] : 1)), wr = el.clone().addScaledVector(dH, len.fa * (st ? st[1] : 1));
+      const kn = hp.clone().addScaledVector(dK, len.th * (st ? st[2] : 1)), an = kn.clone().addScaledVector(dF, len.sh * (st ? st[3] : 1));
+      out[s] = { sh, el, wr, hp, kn, an, dE, dH, dK, dF, st };
     }
     out.neck = J.neck.clone().sub(J.chest).applyQuaternion(qC).add(chest);
     const hU = dir(sk.nk, sk.hd); out.hU = hU;
     return out;
+  }
+  // [outfits] Flailo's elastic strikes: the striking hand or foot (whichever is furthest forward) extends during a move's
+  // active frames and wobbles back during recovery. Visual only: hitboxes and timing are untouched.
+  elastic(f, src) {
+    const g = { 1: [1, 1], 2: [1, 1] }, m = f.move;
+    if (!m || (f.st !== 'attack' && f.st !== 'super')) return g;
+    const t = f.mf || 0, s0 = m.s || 0, a0 = m.a || 0, kick = /kick|up|sweep|airK/.test(m.k || '');
+    let env = 0;
+    if (t < s0) env = 0.25 * t / Math.max(1, s0);
+    else if (t < s0 + a0) env = Math.min(1, (t - s0 + 1) / 2);
+    else { const u = t - s0 - a0; env = Math.exp(-u * 0.25) * Math.cos(u * 0.9); }
+    const amt = (m.spin ? 0.8 : 0.7) * env, fwd = (s, i) => f.face * (src[s][i][0] - src[s][kick ? 3 : 0][0]);
+    if (m.spin) { g[1][0] = g[2][0] = 1 + amt; return g; }
+    const lead = fwd(1, kick ? 5 : 2) >= fwd(2, kick ? 5 : 2) ? 1 : 2;
+    g[lead][kick ? 1 : 0] = Math.max(0.85, 1 + amt);
+    return g;
   }
   updateHuman(f, pose, ox, oy) {
     if (Anim.between(this.anim, this, f)) return; // no new engine step: interpolate the last two
@@ -933,6 +990,11 @@ class Hero {
       B[o + 3].position.copy(L.kn); limbQ(R.sh, L.dF, B[o + 3].quaternion);
       const fb = B[sd === 1 ? 10 : 11]; fb.position.copy(L.an);
     }
+    if (this.stretchy) for (const s of [1, 2]) { // [outfits] scale each limb bone along its own rest axis
+      const o = s === 1 ? 2 : 6, R0 = this.rest[s], dirs = [R0.ua, R0.fa, R0.th, R0.sh], st = P[s].st || [1, 1, 1, 1];
+      for (let j = 0; j < 4; j++) { const r = dirs[j], f1 = st[j] - 1, M = B[o + j].userData.str;
+        M.set(1 + f1 * r.x * r.x, f1 * r.x * r.y, f1 * r.x * r.z, 0, f1 * r.y * r.x, 1 + f1 * r.y * r.y, f1 * r.y * r.z, 0, f1 * r.z * r.x, f1 * r.z * r.y, 1 + f1 * r.z * r.z, 0, 0, 0, 0, 1); }
+    }
     Anim.secondary(this.anim, this, f, P, ox, oy); // feet, ponytail, ears, hit-stop shudder
     // world-space anchors for effects and gear that is not part of the body
     const Wd = (l) => V(ox + face * l.x, GROUND - oy + l.y, l.z), Wv = (d) => V(face * d.x, d.y, d.z);
@@ -951,7 +1013,7 @@ class Hero {
     if (this.scarf && !this.portrait) this.drapeScarf(f, sk, ox, oy);
     const u = this.cmat.userData.u, fl = hitFlash(f); // [vfx]
     u.uFlash.value = fl; u.uTime.value = G.tick / 60; u.uGlow.value = 2.2 + (f.meter >= 100 ? Math.sin(G.tick * 0.15) * 0.8 : 0);
-    for (const mt of this.m.mats) if (mt !== this.cmat && mt.emissive) mt.emissive.setScalar(fl);
+    for (const mt of this.m.mats) if (mt !== this.cmat && mt.emissive) { if (mt.userData.baseEmissive) mt.emissive.copy(mt.userData.baseEmissive).addScalar(fl); else mt.emissive.setScalar(fl); }
     this.aura.position.copy(hip).addScaledVector(U, TL * 0.7).addScaledVector(ZAX, 60);
     this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : (f.flashT > 0 ? 0.4e5 : 0); // [vfx] was 1.2e5: lit the hit fighter white
     this.fists = [fist1, fist2];
