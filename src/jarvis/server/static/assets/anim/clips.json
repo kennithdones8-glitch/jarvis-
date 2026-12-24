@@ -239,6 +239,61 @@
 "n": 76,
 "loop": true,
 "src": "UAL2 Idle_FoldArms_Loop"
+},
+"overhand": {
+"off": 897,
+"n": 23,
+"loop": false,
+"src": "hand-keyed",
+"c": 9,
+"h": 11,
+"e": 22
+},
+"rearUp": {
+"off": 920,
+"n": 22,
+"loop": false,
+"src": "hand-keyed",
+"c": 8,
+"h": 10,
+"e": 21
+},
+"round": {
+"off": 942,
+"n": 24,
+"loop": false,
+"src": "hand-keyed",
+"c": 8,
+"h": 10,
+"e": 23
+},
+"spin": {
+"off": 966,
+"n": 27,
+"loop": false,
+"src": "hand-keyed",
+"c": 10,
+"h": 12,
+"e": 26
+},
+"knee": {
+"off": 993,
+"n": 22,
+"loop": false,
+"src": "hand-keyed",
+"c": 10,
+"h": 12,
+"e": 21
+},
+"takedown": {
+"off": 1015,
+"n": 47,
+"loop": false,
+"src": "hand-keyed",
+"c": 8,
+"h": 12,
+"e": 46,
+"lin": 1
 }
 }
 }

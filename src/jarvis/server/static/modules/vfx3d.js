@@ -452,17 +452,17 @@ export function createVFX(ctx) {
       return;
     }
     const T_ = [null,
-      { fl: 62, fll: 5, ray: 4, rl: 55, rw: 7, li: 0.25e5 },
-      { fl: 120, fll: 7, ray: 6, rl: 115, rw: 11, li: 0.5e5 },
-      { fl: 140, fll: 7, ray: 7, rl: 135, rw: 12, li: 0.65e5 },
-      { fl: 120, fll: 6, ray: 5, rl: 95, rw: 8, li: 0.35e5 },
-      { fl: 180, fll: 7, ray: 9, rl: 200, rw: 15, li: 0.9e5 }][tier];
+      { fl: 62, fll: 5, ray: 4, rl: 55, rw: 7, li: 0.11e5 },  // impact lights: a hot kick on the contact, not a white-out of the victim
+      { fl: 120, fll: 7, ray: 6, rl: 115, rw: 11, li: 0.22e5 },
+      { fl: 140, fll: 7, ray: 7, rl: 135, rw: 12, li: 0.3e5 },
+      { fl: 120, fll: 6, ray: 5, rl: 95, rw: 8, li: 0.16e5 },
+      { fl: 180, fll: 7, ray: 9, rl: 200, rw: 15, li: 0.5e5 }][tier];
     // the big glow sits BEHIND the contact point: the body occludes it, so it reads as a halo around the silhouette;
     // only a small hot core is drawn in front (none for the rapid super hits, which would otherwise bury the victim)
     flash(x, y, -30, tier >= 3 ? ec : c, T_.fl, T_.fll, tier >= 3 ? 1.6 : 1.4, tier >= 3 ? 0.3 : 0.45);
     if (tier !== 4) flash(x, y, z, c, T_.fl * 0.32, T_.fll - 1, 1.6, 0.6);
     rays(x, y, z, tier >= 3 ? ec : c, T_.ray, T_.rl, T_.rw, T_.fll + 1, tier >= 3 ? 2.0 : 1.7);
-    flashLight(x, y, 250, tier >= 3 ? info.energy || info.col : info.col, T_.li, tier >= 5 ? 0.82 : 0.7);
+    flashLight(x, y, 250, tier >= 3 ? info.energy || info.col : info.col, T_.li, tier >= 5 ? 0.8 : 0.58);
     if (tier >= 2) embers(x, y, 10, tier >= 3 ? ec : c, tier >= 5 ? 26 : 6, 30, { v: tier >= 5 ? 2.5 : 1.4 });
     if (tier >= 3) motes(x, y, 20, ec, tier >= 5 ? 26 : 12, tier >= 5 ? 9 : 6, { size: tier >= 5 ? 1.5 : 1 });
     if (tier >= 5) { ring(x, y, 20, 230, info.energy || info.col, 18, { a: 0.9, w: 0.05, k: 1.5 }); ring(x, y, 20, 150, '#ffffff', 12, { a: 0.6, w: 0.04, k: 1.2 }); if (G.F.length) shock(x, 300, info.energy || info.col, 26); }

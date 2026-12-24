@@ -4,8 +4,12 @@ from joints import Src
 from gltfanim import mat2q, qmul
 D='/tmp/claude-0/s/104778397766/scratchpad/dl/'
 _S={}
+CMU_DIR=os.environ.get('CMU_BVH','/home/user/una-dinosauria/cmu-mocap/data/')
 def src(k):
-    if k not in _S: _S[k]=Src(k, D+('ual1/AnimationLibrary_Godot_Standard.glb' if k=='ual1' else 'ual2_UAL2_Standard.glb'))
+    if k not in _S:
+        if k=='cmu':
+            from bvh import CMUSrc; _S[k]=CMUSrc()
+        else: _S[k]=Src(k, D+('ual1/AnimationLibrary_Godot_Standard.glb' if k=='ual1' else 'ual2_UAL2_Standard.glb'))
     return _S[k]
 SEGS=[('E','sh','el'),('H','el','wr'),('K','hp','kn'),('F','kn','an')]
 def nrm(v): return v/np.linalg.norm(v,axis=-1,keepdims=True)

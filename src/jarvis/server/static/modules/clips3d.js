@@ -155,13 +155,18 @@ function strikeIK(hero, P, f, sk, limb, w, dbg) {
 }
 
 // ---------------------------------------------------------------- choosing and time-warping the clip
-const ATK = { jab: 'jab', cross: 'cross', hook: 'hook', kick: 'kick', up: 'up', sweep: 'sweep', low: 'low', airP: 'airP', airK: 'airK', cast: 'cast', throw: 'throw' };
+const ATK = { jab: 'jab', cross: 'cross', hook: 'hook', kick: 'kick', up: 'up', sweep: 'sweep', low: 'low', airP: 'airP', airK: 'airK', cast: 'cast', throw: 'throw',
+  overhand: 'overhand', rearUp: 'rearUp', round: 'round', spin: 'spin', knee: 'knee', takedown: 'takedown' };
 function warp(m, mf, c) {
   // engine frames -> clip frames: anticipation over startup, contact exactly on the first active frame
   const s = Math.max(1, m.s), a = Math.max(1, m.a), r = Math.max(1, m.r);
-  if (mf < s) { const u = mf / s; return c.c * Math.pow(u, 1.35); }
+  // startup: a slow, readable wind-up, then a fast whip into the contact pose (the last ~third of startup)
+  if (mf < s) { const u = mf / s; return c.c * (u < 0.62 ? 0.42 * Math.pow(u / 0.62, 1.15) : 0.42 + 0.58 * Math.pow((u - 0.62) / 0.38, 1.7)); }
   if (mf < s + a) return c.c + (c.h - c.c) * ((mf - s) / Math.max(1, a - 1));
-  const v = clamp((mf - s - a + 1) / r, 0, 1); return c.h + (c.e - c.h) * (1 - (1 - v) * (1 - v));
+  // recovery: hold the extension for a beat, then a controlled return (linear for long scripted recoveries, e.g. the takedown's ground strikes)
+  const v = clamp((mf - s - a + 1) / r, 0, 1);
+  if (c.lin) return c.h + (c.e - c.h) * v;
+  const hv = clamp((v - 0.14) / 0.86, 0, 1); return c.h + (c.e - c.h) * hv * hv * (3 - 2 * hv);
 }
 function ikWeight(m, mf) {
   const s = m.s, a = m.a;
@@ -198,12 +203,13 @@ function choose(hero, f, cs) {
       const m = f.move, nm = m && ATK[m.k];
       if (!nm || !C[nm]) return null;
       const c = C[nm];
-      return { key: 'atk' + cs.moveN, clip: nm, t: warp(m, f.mf, c), fade: 3, limb: c.limb, w: ikWeight(m, f.mf) };
+      return { key: 'atk' + cs.moveN, clip: nm, t: warp(m, f.mf, c), fade: 2, limb: c.limb, w: ikWeight(m, f.mf) };
     }
     case 'hit': {
       const nm = f.hitPose === 'hit2' ? 'hitC' : 'hitH', n = C[nm].n;
-      const t = f.t < 3 ? f.t * 0.9 : 2.7 + (f.t - 3) * 0.55;
-      return { key: 'hit' + cs.hitN, clip: nm, t: Math.min(t, n - 1), fade: 2 };
+      // start well into the clip's recoil so the body reacts on the impact frame, not after the hit-stop
+      const t0 = nm === 'hitC' ? 4 : 2, t = t0 + f.t * (f.t < 4 ? 0.9 : 0.55);
+      return { key: 'hit' + cs.hitN, clip: nm, t: Math.min(t, n - 1), fade: 1 };
     }
     case 'air': return { key: 'knock', clip: 'knock', t: Math.min(f.t * 0.55, 7.5), fade: 3 };
     case 'down': {

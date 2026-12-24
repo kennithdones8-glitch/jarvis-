@@ -91,8 +91,10 @@ const ROSTER=[
 // ---------------------------------------------------------------- moves (frames at 60 fps; hit boxes relative to feet: x forward, y up)
 // s startup, a active, r recovery; box [x, y-top, w, h]; kb knockback [x, y]
 const MOVES={
- L1:{s:5,a:3,r:9,w:'jabW',k:'jab',box:[18,178,78,34],dmg:34,stun:15,kb:[3,0],next:['L2','H','HF','SP'],fx:'punch'},
- L2:{s:5,a:3,r:11,w:'crossW',k:'cross',box:[18,180,84,34],dmg:38,stun:16,kb:[3.5,0],next:['L3','H','HF','SP'],fx:'punch'},
+ L1:{s:5,a:3,r:9,w:'jabW',k:'jab',box:[18,178,78,34],dmg:34,stun:15,kb:[3,0],next:['L2','H','HF','HB','SP'],fx:'punch'},
+ L2:{s:5,a:3,r:11,w:'crossW',k:'cross',box:[18,180,84,34],dmg:38,stun:16,kb:[3.5,0],next:['L3','TL','H','HF','HB','SP'],fx:'punch'},
+ TL:{s:8,a:3,r:15,w:'crossW',k:'overhand',box:[20,196,96,42],dmg:58,stun:20,kb:[8,-2],next:['SP','SU'],fx:'punch',dash:4},
+ HB:{s:11,a:4,r:20,w:'kickW',k:'spin',box:[30,176,132,50],dmg:90,stun:26,kb:[16,-6],knock:1,next:['SP','SU'],fx:'kick',dash:2},
  L3:{s:7,a:4,r:16,w:'hookW',k:'hook',box:[20,190,92,46],dmg:52,stun:22,kb:[11,-3],next:['SP','SU'],fx:'punch',dash:3},
  H:{s:10,a:4,r:18,w:'kickW',k:'kick',box:[30,160,118,46],dmg:82,stun:24,kb:[13,-4],next:['SP','SU'],fx:'kick',dash:2},
  HF:{s:9,a:5,r:20,w:'upW',k:'up',box:[10,230,86,120],dmg:74,stun:30,kb:[3,-17],launch:1,next:['SP','SU'],fx:'kick'},
@@ -102,6 +104,15 @@ const MOVES={
  JH:{s:6,a:7,r:8,w:'jump',k:'airK',box:[16,110,110,70],dmg:68,stun:22,kb:[6,-2],air:1,over:1,fx:'kick'},
  TH:{s:16,a:2,r:20,w:'throwW',k:'throw',dmg:0,throwProp:1},
  GR:{s:5,a:3,r:22,w:'jabW',k:'cast',box:[10,200,70,180],dmg:88,stun:30,kb:[10,-11],knock:1,grab:1,unblock:1,fx:'punch'}};
+// per-hero versions of the universal buttons: each fighter's own kick, launcher, combo finisher and grab
+const MV_ROUND=Object.assign({},MOVES.H,{k:'round',s:11,box:[30,200,128,52],dmg:86}),
+ MV_KNEE=Object.assign({},MOVES.HF,{k:'knee',box:[14,196,84,112],dash:5}),
+ MV_REARUP=Object.assign({},MOVES.L3,{k:'rearUp',box:[16,236,80,110],kb:[7,-10],dash:2}),
+ MV_TD={s:6,a:4,r:34,w:'crouch',k:'takedown',box:[10,130,96,130],dmg:96,stun:30,kb:[3,-1.5],knock:1,grab:1,td:1,unblock:1,fx:'punch',dash:7};
+const HERO_MV={warden:{H:MV_ROUND,GR:MV_TD},volt:{L3:MV_REARUP},flux:{H:MV_ROUND,HF:MV_KNEE},aerion:{L3:MV_REARUP},
+ kitsune:{H:MV_ROUND,HF:MV_KNEE,GR:MV_TD},graven:{GR:MV_TD},flailo:{}};
+const K2D={overhand:'cross',rearUp:'up',round:'kick',spin:'kick',knee:'up',takedown:'low'}; // 2D stand-in poses (fallback renderer, hit timing)
+const mv=(f,k)=>(HERO_MV[f.id]&&HERO_MV[f.id][k])||MOVES[k];
 // second specials: down + special
 const SPECIALS2={
  warden:{s:8,a:16,r:14,w:'kickW',k:'airK',box:[10,160,115,100],dmg:84,stun:24,kb:[10,-7],knock:1,over:1,leap:[11,-12],air:1,fx:'kick',name:'Cape glide'},
@@ -720,12 +731,14 @@ function updFighter(f,o){
     if(m.shock&&f.mf===m.s){fx({k:'shock',x:f.x,y:GROUND,r:320,col:'#c77dff',life:24});dust(f.x,GROUND,16);G.shake=Math.max(G.shake,12);sfx.boom()}
     if(f.mf===m.s){if(m.proj)spawnProj(f,m.proj);if(m.beam){sfx.beam();G.shake=Math.max(G.shake,4)}if(m.throwProp){if(G.prop&&G.prop.alive){G.prop.alive=false;spawnProj(f,'prop')}}if(!m.proj&&!m.beam&&!m.throwProp)sfx.whoosh()}
     if(f.mf>=m.s&&f.mf<m.s+m.a&&!f.hitDone){const p=(!m.grab||(o.grounded&&o.st!=='air'))?boxHit(f,m,o):null;if(p){f.hitDone=true;
-      if(m.grab){o.x=clamp(f.x-f.face*70,70,STAGE_W-70);f.face=-f.face;text(f.x,f.y-270,'THROW','#fff');fx({k:'ring',x:o.x,y:o.y-120,col:'#fff',life:14,r:120})}
+      if(m.td){o.x=clamp(f.x+f.face*80,70,STAGE_W-70);text(f.x,f.y-270,'TAKEDOWN','#fff');dust(o.x,GROUND,12);G.shake=Math.max(G.shake,9)}
+      else if(m.grab){o.x=clamp(f.x-f.face*70,70,STAGE_W-70);f.face=-f.face;text(f.x,f.y-270,'THROW','#fff');fx({k:'ring',x:o.x,y:o.y-120,col:'#fff',life:14,r:120})}
       f.hitLanded=applyHit(f,o,m,p[0],p[1])}}
+    if(m.td&&f.hitLanded&&(f.mf===m.s+m.a+11||f.mf===m.s+m.a+17)){const gx=f.x+f.face*80;sparks(gx,GROUND-26,'#ffffff',8,6);G.shake=Math.max(G.shake,5);sfx.hit(false)} // ground strikes on top
     // cancels on hit
-    if(f.hitDone&&f.hitLanded&&f.mf>=m.s+1){const want=inp.specialP?'SP':inp.superP&&canEX(f)?'EX':inp.superP?'SU':inp.heavyP?(inp.down?'SW':toward?'HF':'H'):inp.lightP?(m.key==='L1'?'L2':m.key==='L2'?'L3':null):null;
+    if(f.hitDone&&f.hitLanded&&f.mf>=m.s+1){const want=inp.specialP?'SP':inp.superP&&canEX(f)?'EX':inp.superP?'SU':inp.heavyP?(inp.down?'SW':toward?'HF':away?'HB':'H'):inp.lightP?(m.key==='L1'?'L2':m.key==='L2'?(toward?'TL':'L3'):null):null;
       if(want==='EX'&&m.next&&m.next.includes('SP')){startMove(f,'SP',special(f,inp.down,true));return}
-      if(want&&m.next&&m.next.includes(want)){if(want==='SU'){if(f.meter>=100)return startSuper(f,o)}else if(want==='SP'){startMove(f,'SP',special(f,inp.down));return}else{startMove(f,want,MOVES[want]);return}}}
+      if(want&&m.next&&m.next.includes(want)){if(want==='SU'){if(f.meter>=100)return startSuper(f,o)}else if(want==='SP'){startMove(f,'SP',special(f,inp.down));return}else{startMove(f,want,mv(f,want));return}}}
     if(f.mf>=m.s+m.a+m.r){f.rockArm=false;f.move=null;f.st=f.grounded?'idle':'jump';f.t=0;if(f.grounded){f.vx=0}}
     return}
   if(f.st==='jump'){ // air control and air attacks
@@ -744,10 +757,10 @@ function updFighter(f,o){
   if(inp.superP&&canEX(f)){startMove(f,'SP',special(f,inp.down,true));return}
   if(inp.specialP){startMove(f,'SP',special(f,inp.down));return}
   const near=Math.abs(o.x-f.x)<120*f.def.scale&&o.grounded&&!['down','rise','air'].includes(o.st);
-  if(inp.interactP&&near){startMove(f,'GR',MOVES.GR);return}
+  if(inp.interactP&&near){startMove(f,'GR',mv(f,'GR'));return}
   if(inp.interactP&&G.prop&&G.prop.alive&&Math.abs(G.prop.x-f.x)<110){startMove(f,'TH',MOVES.TH);return}
-  if(inp.heavyP){const k=inp.down?'SW':toward?'HF':'H';startMove(f,k,MOVES[k]);return}
-  if(inp.lightP){const k=inp.down?'LL':'L1';startMove(f,k,MOVES[k]);return}
+  if(inp.heavyP){const k=inp.down?'SW':toward?'HF':away?'HB':'H';startMove(f,k,mv(f,k));return}
+  if(inp.lightP){const k=inp.down?'LL':toward?'TL':'L1';startMove(f,k,mv(f,k));return}
   if(inp.up){f.st='jump';f.t=0;f.grounded=false;f.vy=-f.def.jump;f.vx=(toward?1:away?-1:0)*fwd*f.def.speed*1.25;dust(f.x,GROUND,5);sfx.whoosh();return}
   if(inp.down){f.st=away?'cblock':'crouch';if(f.st==='cblock')f.st='crouch';f.vx=0;return}
   if(toward){f.st='walk';f.x+=fwd*f.def.speed;return}
@@ -777,7 +790,7 @@ function poseOf(f){
     case 'win':p=mix(POSE.idle,POSE.win,clamp(f.t/20,0,1));break;case 'lose':p=POSE.down;break;
     case 'intro':p=mix(POSE.intro,POSE.idle,clamp(f.t/50,0,1));break;
     case 'dash':p=f.dashDir>0?mix(POSE.walkA,POSE.jab,.35):mix(POSE.hit,POSE.walkB,.5);break;
-    case 'attack':{const m=f.move,w=POSE[m.w],k=POSE[m.k],mf=f.mf;
+    case 'attack':{const m=f.move,w=POSE[m.w],k=POSE[m.k]||POSE[K2D[m.k]]||POSE[m.w],mf=f.mf;
       if(mf<m.s){const u=mf/m.s;p=mix(f.grounded||m.air?(m.air?POSE.jump:POSE.idle):POSE.jump,w,1-(1-u)*(1-u))}
       else if(mf<m.s+m.a){const u=mf-m.s,ov=Math.max(0,1-u/4)*.22;p=mix(w,k,1+ov);f.snap=true}
       else{const u=(mf-m.s-m.a)/m.r;p=mix(k,f.grounded?POSE.idle:POSE.jump,u*u*(3-2*u))}break}

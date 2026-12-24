@@ -474,6 +474,121 @@ add('win', win(), src_='hand-keyed on UAL1 Idle_Loop')
 add('winLoop', mocap_poses('ual2', 'Idle_FoldArms_Loop'), loop=True, src_='UAL2 Idle_FoldArms_Loop')
 
 
+# ---------------------------------------------------------------- fight moves, round 2 (hand-keyed unless noted)
+# Real techniques: overhand right, rear power uppercut, rear roundhouse, spinning back kick, flying knee,
+# double-leg takedown with ground strikes. Units: leg length; +x toward the opponent; R = rear/near, L = lead/far.
+HIP0 = GUARD.hip.copy()
+
+# ---- overhand right: load the rear shoulder, loop the fist over the top (elbow high), roll the torso down through it
+def overhand():
+    k1 = G().move(dx=-0.04, dy=-0.04, dz=0.03).turn_pelvis(Q(yaw=18)).turn_upper(Q(yaw=30, pitch=4)); planted(k1)
+    k1.reach('R', k1.hip + np.array([-0.06, 0.80, 0.28]), [-0.5, 0.7, 0.6]); k1.reach('L', k1.hip + np.array([0.30, 0.72, -0.10]), [0.3, -1, -0.5]); k1.head(pitch=6)
+    k2 = G().move(dx=0.10, dy=-0.08, dz=-0.02).turn_pelvis(Q(yaw=-30)).turn_upper(Q(yaw=-55)).turn_upper(Q(pitch=-20)); planted(k2)
+    k2.foot('L', d=[0.12, 0, 0], pole=[1, 0.2, -0.3]); k2.foot('R', d=[0.06, 0.05, 0], pole=[1, 0.2, 0.4])
+    k2.reach('R', k2.hip + np.array([0.66, 0.84, 0.02]), [0, 1, 0.4]); k2.reach('L', k2.hip + np.array([0.20, 0.68, -0.12]), [0.3, -1, -0.5]); k2.head(pitch=14)
+    k3 = G().move(dx=0.13, dy=-0.12, dz=-0.03).turn_pelvis(Q(yaw=-42, pitch=-4)).turn_upper(Q(yaw=-72)).turn_upper(Q(pitch=-30)); planted(k3)
+    k3.foot('L', d=[0.12, 0, 0], pole=[1, 0.2, -0.3]); k3.foot('R', d=[0.08, 0.07, 0], pole=[1, 0.2, 0.4])
+    k3.reach('R', k3.hip + np.array([0.90, 0.56, -0.04]), [0, 1, 0.2]); k3.reach('L', k3.hip + np.array([0.18, 0.62, -0.14]), [0.3, -1, -0.5]); k3.head(pitch=22)
+    k4 = k3.copy(); k4.move(dx=0.01, dy=-0.01)
+    k5 = G().move(dx=0.04, dy=-0.06).turn_upper(Q(yaw=-15, pitch=-6)); planted(k5); k5.foot('L', d=[0.06, 0, 0])
+    return keyed([(0, G(), 'lin'), (4, k1, 'smooth'), (7, k2, 'in'), (9, k3, 'snap'), (11, k4, 'lin'), (16, k5, 'smooth'), (22, G(), 'smooth')])
+
+
+add('overhand', overhand(), src_='hand-keyed', c=9, h=11, e=22)
+
+
+def rear_uppercut():
+    k1 = G().move(dx=0.02, dy=-0.15, dz=0.03).turn_pelvis(Q(yaw=20, pitch=-6)).turn_upper(Q(yaw=30, pitch=-14, roll=-6)); planted(k1)
+    k1.reach('R', k1.hip + np.array([0.12, 0.26, 0.26]), [-0.4, -1, 0.5]); k1.reach('L', k1.hip + np.array([0.30, 0.68, -0.10]), [0.3, -1, -0.5]); k1.head(pitch=10)
+    k2 = G().move(dx=0.07, dy=0.03, dz=0.0).turn_pelvis(Q(yaw=-32, pitch=4)).turn_upper(Q(yaw=-48, pitch=10)); planted(k2)
+    k2.reach('R', k2.hip + np.array([0.46, 0.98, 0.04]), [0.4, -1, 0.5]); k2.reach('L', k2.hip + np.array([0.22, 0.70, -0.14]), [0.3, -1, -0.5])
+    k2.foot('R', d=[0.06, 0.07, 0], pole=[1, 0.2, 0.3]); k2.head(pitch=-10)
+    k3 = k2.copy(); k3.move(dy=0.015); k3.turn_upper(Q(pitch=3))
+    k4 = G().move(dy=-0.05).turn_upper(Q(yaw=-12)); planted(k4)
+    return keyed([(0, G(), 'lin'), (5, k1, 'smooth'), (8, k2, 'snap'), (10, k3, 'lin'), (15, k4, 'smooth'), (21, G(), 'smooth')])
+
+
+add('rearUp', rear_uppercut(), src_='hand-keyed', c=8, h=10, e=21)
+
+
+def roundhouse():
+    k1 = G().move(dx=0.03, dy=-0.03).turn_pelvis(Q(yaw=-15)).turn_upper(Q(yaw=-8)); planted(k1); k1.foot('L', d=[0.02, 0, 0.0], pole=[1, 0.2, -0.6])
+    k2 = G().move(dx=0.06, dy=0.0, dz=-0.03).turn_pelvis(Q(yaw=-70, pitch=10)).turn_upper(Q(yaw=-35, pitch=10)); k2.foot('L', pos=GUARD.an['L'] + [0.02, 0, 0], pole=[1, 0.2, -0.6])
+    k2.foot('R', pos=[HX0 + 0.30, 0.78, 0.05], pole=[0.3, 1, 0.3])
+    k2.reach('L', k2.hip + np.array([0.42, 0.62, -0.30]), [0, -1, -0.4]); k2.arm('R', E=[-0.3, -0.85, 0.40], H=[-0.1, -0.95, 0.3]); k2.head(pitch=-8)
+    k3 = G().move(dx=0.04, dy=0.02, dz=-0.04).turn_pelvis(Q(yaw=-100, pitch=26)).turn_upper(Q(yaw=-50, pitch=24)); k3.foot('L', pos=GUARD.an['L'] + [0.02, 0, 0], pole=[1, 0.2, -0.6])
+    k3.foot('R', pos=[HX0 + 0.92, 1.42, -0.06], pole=[0.1, 1, 0.2])
+    k3.reach('L', k3.hip + np.array([0.48, 0.66, -0.34]), [0, -1, -0.4]); k3.arm('R', E=[-0.55, -0.7, 0.45], H=[-0.45, -0.85, 0.3]); k3.head(pitch=-18)
+    k4 = k3.copy(); k4.foot('R', d=[0.02, 0.01, 0.0])
+    k5 = k2.copy(); k5.foot('R', d=[0.04, 0.04, 0])
+    k6 = G().move(dy=-0.05); planted(k6)
+    return keyed([(0, G(), 'lin'), (3, k1, 'smooth'), (6, k2, 'in'), (8, k3, 'snap'), (10, k4, 'lin'), (14, k5, 'smooth'), (18, k6, 'smooth'), (23, G(), 'smooth')])
+
+
+add('round', roundhouse(), src_='hand-keyed', c=8, h=10, e=23)
+
+
+def spin_back():
+    def turned(yaw, pitch=0, dy=-0.04):
+        p = G().move(dx=0.03, dy=dy).turn_pelvis(Q(yaw=yaw, pitch=pitch)).turn_upper(Q(yaw=yaw * 0.95, pitch=pitch * 1.2))
+        p.head(yaw=-yaw * 0.25)  # spots the opponent over the shoulder
+        p.foot('L', pos=GUARD.an['L'] + [0.04, 0, 0.02], pole=[1, 0.2, -0.2]); p.foot('R', pos=GUARD.an['R'].copy(), pole=[1, 0.1, 0.4])
+        return p
+    k1 = turned(-70); k1.foot('R', d=[0.10, 0.02, -0.12])
+    k2 = turned(-150, -10, dy=-0.06); k2.foot('R', pos=[HX0 + 0.25, 0.62, -0.02], pole=[-1, 0.3, 0])
+    k3 = turned(-180, -30, dy=-0.02); k3.foot('R', pos=[HX0 + 1.02, 1.02, 0.02], pole=[0, -1, 0.1]); k3.head(pitch=-14)
+    k4 = k3.copy(); k4.foot('R', d=[0.03, 0.01, 0])
+    k5 = turned(-250, -12); k5.foot('R', pos=[HX0 + 0.10, 0.45, 0.12], pole=[1, 0.2, 0.3])
+    k6 = turned(-320, -4); k6.foot('R', pos=GUARD.an['R'] + [0.04, 0.05, 0], pole=[1, 0.1, 0.4])
+    return keyed([(0, G(), 'lin'), (4, k1, 'in'), (8, k2, 'lin'), (10, k3, 'snap'), (12, k4, 'lin'), (17, k5, 'smooth'), (22, k6, 'smooth'), (26, G(), 'smooth')])
+
+
+add('spin', spin_back(), src_='hand-keyed', c=10, h=12, e=26)
+
+
+def flying_knee():
+    k1 = G().move(dx=-0.02, dy=-0.14).turn_pelvis(Q(pitch=-6)).turn_upper(Q(pitch=-12)); planted(k1); k1.head(pitch=8)
+    k1.reach('R', k1.hip + np.array([0.30, 0.62, 0.14]), [0.3, -1, 0.5]); k1.reach('L', k1.hip + np.array([0.34, 0.66, -0.12]), [0.3, -1, -0.5])
+    k2 = G().move(dx=0.16, dy=0.20).turn_pelvis(Q(yaw=-20, pitch=-14)).turn_upper(Q(yaw=-12, pitch=6))
+    k2.foot('R', pos=[HX0 + 0.42, 0.98, 0.04], pole=[1, 0.1, 0.1]); k2.foot('L', pos=[HX0 - 0.25, 0.50, -0.15], pole=[1, -0.4, -0.2])
+    k2.reach('R', k2.hip + np.array([0.62, 0.70, 0.10]), [0, -1, 0.6]); k2.reach('L', k2.hip + np.array([0.64, 0.74, -0.10]), [0, -1, -0.6]); k2.head(pitch=-4)
+    k3 = k2.copy(); k3.move(dx=0.04, dy=0.02); k3.foot('R', d=[0.10, 0.10, 0])
+    k3.reach('R', k3.hip + np.array([0.46, 0.50, 0.10]), [0, -1, 0.6]); k3.reach('L', k3.hip + np.array([0.48, 0.54, -0.10]), [0, -1, -0.6])  # hands pull the head down onto the knee
+    k4 = k3.copy(); k4.foot('R', d=[0.02, 0.01, 0])
+    k5 = G().move(dx=0.04, dy=-0.10).turn_upper(Q(pitch=-8)); planted(k5)
+    return keyed([(0, G(), 'lin'), (4, k1, 'smooth'), (8, k2, 'out'), (10, k3, 'snap'), (12, k4, 'lin'), (16, k5, 'in'), (21, G(), 'smooth')])
+
+
+add('knee', flying_knee(), src_='hand-keyed', c=10, h=12, e=21)
+
+
+def takedown():
+    # level change, penetration step, wrap both legs, drive through, land on top, two ground strikes, stand
+    k1 = G().move(dx=0.02, dy=-0.30).turn_pelvis(Q(pitch=-20)).turn_upper(Q(pitch=-34)); k1.head(pitch=26)
+    k1.foot('L', d=[0.05, 0, 0], pole=[1, 0.2, -0.3]); k1.foot('R', d=[-0.08, 0, 0.02], pole=[1, 0.2, 0.4])
+    k1.reach('R', k1.hip + np.array([0.42, 0.30, 0.18]), [0, -1, 0.6]); k1.reach('L', k1.hip + np.array([0.46, 0.34, -0.16]), [0, -1, -0.6])
+    k2 = G().move(dx=0.32, dy=-0.50).turn_pelvis(Q(pitch=-34)).turn_upper(Q(pitch=-58)); k2.head(pitch=46)
+    k2.foot('L', pos=[HX0 + 0.20, 0.10, -0.16], pole=[1, -0.5, -0.2]); k2.foot('R', pos=[HX0 - 0.55, 0.12, 0.18], pole=[1, 0.3, 0.3])
+    k2.reach('R', k2.hip + np.array([0.72, -0.12, 0.22]), [-0.2, 1, 0.8]); k2.reach('L', k2.hip + np.array([0.74, -0.08, -0.22]), [-0.2, 1, -0.8])
+    k3 = G().move(dx=0.40, dy=-0.38).turn_pelvis(Q(pitch=-26)).turn_upper(Q(pitch=-40)); k3.head(pitch=30)
+    k3.foot('L', pos=[HX0 + 0.30, 0.12, -0.16], pole=[1, 0.2, -0.3]); k3.foot('R', pos=[HX0 - 0.30, 0.12, 0.18], pole=[1, 0.2, 0.4])
+    k3.reach('R', k3.hip + np.array([0.52, 0.18, 0.18]), [-0.3, 1, 0.8]); k3.reach('L', k3.hip + np.array([0.54, 0.22, -0.18]), [-0.3, 1, -0.8])
+    top = lambda: G().move(dx=0.42, dy=-0.58).turn_pelvis(Q(pitch=-4)).turn_upper(Q(pitch=-22))
+    k4 = top(); k4.head(pitch=14)  # on top: knees down, chest up
+    for p_ in (k4,):
+        p_.foot('L', pos=[HX0 + 0.05, 0.10, -0.24], pole=[1, -0.9, -0.1]); p_.foot('R', pos=[HX0 - 0.10, 0.10, 0.26], pole=[1, -0.9, 0.1])
+    k4.reach('R', k4.hip + np.array([0.18, 0.62, 0.16]), [-0.3, -1, 0.5]); k4.reach('L', k4.hip + np.array([0.40, 0.30, -0.18]), [0, -1, -0.4])
+    k5 = k4.copy(); k5.turn_upper(Q(yaw=-25, pitch=-42)); k5.reach('R', k5.hip + np.array([0.62, -0.30, 0.02]), [0, 1, 0.4])   # right hand down
+    k6 = k4.copy(); k6.reach('L', k6.hip + np.array([0.22, 0.60, -0.14]), [-0.3, -1, -0.5])
+    k7 = k4.copy(); k7.turn_upper(Q(yaw=20, pitch=-42)); k7.reach('L', k7.hip + np.array([0.62, -0.28, -0.04]), [0, 1, -0.4])  # left hand down
+    k8 = G().move(dx=0.2, dy=-0.25).turn_upper(Q(pitch=-14)); planted(k8)
+    return keyed([(0, G(), 'lin'), (4, k1, 'in'), (8, k2, 'out'), (12, k3, 'smooth'), (17, k4, 'in'), (21, k4.copy(), 'lin'), (24, k5, 'snap'), (27, k6, 'smooth'),
+                  (30, k7, 'snap'), (34, k4.copy(), 'smooth'), (40, k8, 'smooth'), (46, G(), 'smooth')])
+
+
+add('takedown', takedown(), src_='hand-keyed', c=8, h=12, e=46, lin=1)
+
+
 # ---------------------------------------------------------------- write
 def main(out):
     os.makedirs(out, exist_ok=True)

@@ -155,13 +155,13 @@ void main() {
   #endif
   #ifdef DOF_SAMPLES
   { // background depth of field: everything behind the fight plane softens with distance; fighters stay sharp
-    float coc = clamp((z - uFocus * 1.08) / (uFocus * 1.6), 0., 1.) * uDof;
+    float coc = clamp((z - uFocus * 1.2) / (uFocus * 1.8), 0., 1.) * uDof; // gentle: the arenas keep their detail
     if (coc > .02) {
       vec3 acc = col.rgb; float wsum = 1.;
       for (int i = 0; i < DOF_SAMPLES; i++) {
         float t = sqrt((float(i) + .5) / float(DOF_SAMPLES)), a = float(i) * GA;
         vec2 uv = vUv + vec2(cos(a), sin(a)) * t * coc * uDofPx * uTexel;
-        float zs = viewZ(texture2D(tDepth, uv).r), cs = clamp((zs - uFocus * 1.08) / (uFocus * 1.6), 0., 1.) * uDof;
+        float zs = viewZ(texture2D(tDepth, uv).r), cs = clamp((zs - uFocus * 1.2) / (uFocus * 1.8), 0., 1.) * uDof;
         float w = clamp(cs / coc * 1.5, 0., 1.); // nearer, sharper samples (the fighters) do not bleed into the blur
         acc += texture2D(tDiffuse, uv).rgb * w; wsum += w;
       }
@@ -460,7 +460,7 @@ export function createPipeline(ctx) {
     R.setPixelRatio(effectivePR());
     if (cssW) { R.setSize(cssW, cssH, false); composer.setPixelRatio(R.getPixelRatio()); composer.setSize(cssW, cssH); }
     out.uniforms.uTexel.value.set(1 / Math.max(1, cssW * R.getPixelRatio()), 1 / Math.max(1, cssH * R.getPixelRatio()));
-    cinema.uniforms.uTexel.value.copy(out.uniforms.uTexel.value); cinema.uniforms.uDofPx.value = 7 * Math.max(1, cssH * R.getPixelRatio()) / 720;
+    cinema.uniforms.uTexel.value.copy(out.uniforms.uTexel.value); cinema.uniforms.uDofPx.value = 4.5 * Math.max(1, cssH * R.getPixelRatio()) / 720;
     applyShadowSize();
     stage?.setReflectorScale?.(P.refl * (quality === 'auto' ? Math.min(1, prScale + 0.15) : 1));
   }

@@ -865,7 +865,7 @@ class Hero {
     for (const mt of this.m.mats) if (mt !== this.m.torso && mt !== this.m.rock) mt.emissive.setScalar(fl);
     this.m.torso.emissiveIntensity = 2.2 + fl * 3;
     this.aura.position.copy(hip).addScaledVector(U, TL * 0.7).addScaledVector(ZAX, 60);
-    this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : (f.flashT > 0 ? 0.4e5 : 0); // [vfx] was 1.2e5: lit the hit fighter white
+    this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : fl * 1.0e5; // follows the short body flash (the engine's flash timer stands still through hit-stop)
   }
   // ---- realistic body: one skinned mesh (body + gear), 12 bones driven by the 2D skeleton
   buildHuman(f, sk, L) {
@@ -1039,7 +1039,7 @@ class Hero {
     u.uFlash.value = fl; u.uTime.value = G.tick / 60; u.uGlow.value = 2.2 + (f.meter >= 100 ? Math.sin(G.tick * 0.15) * 0.8 : 0);
     for (const mt of this.m.mats) if (mt !== this.cmat && mt.emissive) { if (mt.userData.baseEmissive) mt.emissive.copy(mt.userData.baseEmissive).addScalar(fl); else mt.emissive.setScalar(fl); }
     this.aura.position.copy(hip).addScaledVector(U, TL * 0.7).addScaledVector(ZAX, 60);
-    this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : (f.flashT > 0 ? 0.4e5 : 0); // [vfx] was 1.2e5: lit the hit fighter white
+    this.aura.intensity = f.meter >= 100 && !G.sup ? 2.2e5 * (0.8 + Math.sin(G.tick * 0.15) * 0.2) : fl * 1.0e5; // follows the short body flash (the engine's flash timer stands still through hit-stop)
     this.fists = [fist1, fist2];
     this.feet = [Wd(P[1].an), Wd(P[2].an)]; // anchors for kick trails
     Anim.snapshot(this.anim, this);

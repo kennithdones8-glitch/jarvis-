@@ -131,8 +131,10 @@ export function shapePose(st, hero, f, P, ox, oy) {
       st.jit = guard ? 3 : 4 + Math.min(4, dmg / 25);
     } else if ((f.st === 'block' || f.st === 'cblock') && st.lastSt !== f.st) st.pend += 0.05;
     st.hp = f.hp;
-    if (st.pend && !(f.hs > 0)) { // the recoil is released when hit-stop ends, so the freeze frame stays crisp
-      st.recoil.v += st.pend * st.recoil.w * 1.25; st.headR.v += st.pend * st.headR.w * 1.1; st.ear.v += st.pend * 30; st.pend = 0;
+    if (st.pend && f.hs > 0) { // impact frame: snap straight into the recoil pose and hold it through the hit-stop
+      if (!st.snapped) { st.recoil.x = clamp(st.pend * 1.25, -0.45, 0.5); st.recoil.v = 0; st.headR.x = st.pend * 1.4; st.headR.v = 0; st.snapped = true; }
+    } else if (st.pend) { // hit-stop over: follow through, then the springs settle
+      st.recoil.v += st.pend * st.recoil.w * 0.55; st.headR.v += st.pend * st.headR.w * 0.5; st.ear.v += st.pend * 30; st.pend = 0; st.snapped = false;
       if (st.buckle) { st.squash.v += st.buckle * 2.2; st.buckle = 0; } // knees give a little
     }
     const vf = st.px == null ? 0 : (f.x - st.px) * face / n;
@@ -151,7 +153,8 @@ export function shapePose(st, hero, f, P, ox, oy) {
     // ---- springs
     const grounded = f.grounded && UPRIGHT.has(f.st) && f.st !== 'hit';
     const leanT = grounded ? -clamp(vf * 0.022, -0.1, 0.17) : 0;
-    stepSpring(st.lean, leanT, n); stepSpring(st.recoil, 0, n); stepSpring(st.headR, 0, n);
+    stepSpring(st.lean, leanT, n);
+    if (!(f.hs > 0)) { stepSpring(st.recoil, 0, n); stepSpring(st.headR, 0, n); } // frozen with the rest of the body during hit-stop
     const idle = f.st === 'idle' || f.st === 'block' || f.st === 'intro';
     const dipT = idle ? 0.012 + 0.012 * Math.sin(G.tick * 0.045 + (f.i || 0) * 1.7) : 0;
     stepSpring(st.squash, dipT, n);
