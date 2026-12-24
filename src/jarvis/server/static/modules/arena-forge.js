@@ -2,6 +2,11 @@
 // half-lit ocean world. Modelled geometry (bevelled deck plates, girders with flanges, braced trusses, smelter
 // vessels, presses, pipe runs, catwalks, a docking arm) dressed with CC0 photo-scanned PBR materials from
 // ambientCG and Poly Haven (see assets/arena-forge/CREDITS.md). Static geometry is merged per material.
+// Depth layers, near to far: the deck (seams, drain grates, wear baked into the atlas) and its guard rail; the
+// mid-ground gantry crane at z = -950 (legs at the frame edges, girder just under the HUD line, side platforms above
+// head height, a swaying ladle off to the right) with coolant mains and cable bundles; ribbed hull walls with viewports
+// at both ends (z = -1480); the machinery, station frame and space beyond. The middle of the frame behind the fighters
+// is kept open and dark on purpose.
 //   export function build(ctx) -> { group, key, front, rims, fog, exposure, bloom, envScene, envIntensity,
 //                                    planet, ring, tick(cx, tick), setReflectorScale(s), ready, dispose() }
 // ctx = { T, R, A, canvasTex, col, V, rnd, mesh, setShadow }
@@ -90,6 +95,7 @@ export function build(ctx) {
     grate: pbr('grate', { tint: '#b8c0cb', fallback: '#4a4e55', ns: 1.0, alphaTest: 0.5, metalK: 0.6 }),
     rubber: pbr('rubber', { tint: '#6a6e74', fallback: '#16171a', ns: 1.0, metal: 0 }),
     shutter: pbr('shutter', { tint: '#8f9aa8', fallback: '#5a626e', ns: 1.0, metalK: 0.5 }),
+    coolant: pbr('paint', { tint: '#4f8fae', fallback: '#2f5f78', ns: 0.8, roughK: 0.8 }),
     haz: pbr('haz', { tint: '#ffffff', fallback: '#6b5a1e', ns: 0.8, metalK: 0.6 }),
     black: new T.MeshStandardMaterial({ color: col('#0b0c0f'), roughness: 0.7, metalness: 0.5 }),
     solar: new T.MeshStandardMaterial({ color: col('#ffffff'), map: SOLAR, roughness: 0.22, metalness: 0.6 }),
@@ -100,7 +106,7 @@ export function build(ctx) {
     gForge: new T.MeshBasicMaterial({ color: col('#ff6a1a').multiplyScalar(1.6), toneMapped: false }),
   };
   // world-projected UV scale (units per texture repeat) per material; materials missing here keep their own UVs
-  const UVS = { dia: [180, 180], plate: [420, 420], blue: [520, 520], paintW: [260, 260], paintY: [200, 200], paintR: [260, 260], steel: [240, 240], chrome: [300, 300], grate: [90, 90], rubber: [120, 120], shutter: [260, 260], haz: [120, 30], black: [400, 400], solar: [260, 260] };
+  const UVS = { dia: [180, 180], plate: [420, 420], blue: [520, 520], paintW: [260, 260], paintY: [200, 200], paintR: [260, 260], steel: [240, 240], chrome: [300, 300], grate: [90, 90], rubber: [120, 120], shutter: [260, 260], haz: [120, 30], coolant: [200, 200], black: [400, 400], solar: [260, 260] };
 
   // ================================================================== merged geometry builder
   const parts = new Map();
@@ -474,6 +480,15 @@ export function build(ctx) {
   const X0 = XC - fw / 2, X1 = XC + fw / 2;
   box('gCool', fw, 0.8, 3, XC, -2.6, 350);
   for (let x = X0 + 10; x < X1; x += 32) box('steel', 2.2, 1.6, 36, x, -1.6, 350);
+  // drain grates let into the back row of diamond plate (dark sump below, steel frame, a dim service light)
+  for (let k = -1; k <= 1; k++) for (const gx of [500, 1300]) {
+    const x = gx + 100 + k * 1600, z = -380;
+    box('black', 192, 0.8, 92, x, 0.4, z);
+    box('grate', 186, 0.5, 86, x, 1.3, z);
+    for (const s of [-1, 1]) { box('steel', 192, 1.8, 3, x, 0.9, z + s * 45); box('steel', 3, 1.8, 92, x + s * 94.5, 0.9, z); }
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) bolt(V(x + a * 94.5, 1.8, z + b * 45), V(0, 1, 0), 1.1);
+    box('gAmber', 60, 0.3, 2, x, 0.85, z);
+  }
 
   // ================================================================== deck edge: curb with hazard face, guard rail
   const EZ = -500; // deck edge (the fight floor ends here)
@@ -517,7 +532,7 @@ export function build(ctx) {
     tube(key, V(-1700, y, z), V(3700, y, z), r, 16);
     for (let x = -1600; x <= 3600; x += 400) flange('steel', V(x, y, z), V(1, 0, 0), r, 4, 8);
   };
-  pipeRun(-26, PZ1, 15, 'paintR'); pipeRun(10, PZ1 + 6, 9, 'steel'); pipeRun(-60, PZ2, 24, 'plate'); pipeRun(-6, PZ2 - 4, 7, 'steel');
+  pipeRun(-26, PZ1, 15, 'plate'); pipeRun(10, PZ1 + 6, 9, 'steel'); pipeRun(-60, PZ2, 24, 'plate'); pipeRun(-6, PZ2 - 4, 7, 'steel');
   for (let x = -1500; x <= 3600; x += 400) {
     ibeam('paintW', V(x + 200, -400, PZ1 - 26), V(x + 200, 30, PZ1 - 26), 16, 12, V(0, 0, 1));
     bar('steel', V(x + 200 - 30, 22, PZ1 - 26), V(x + 200 + 30, 22, PZ1 - 26), 4, 4);
@@ -810,6 +825,166 @@ export function build(ctx) {
     beacon(x - w / 2, y, z, '#ff3b2f', 140, 1, sr(), 0.3);
     beacon(x + w / 2, y, z, '#3bff7a', 140, 1, sr(), 0.3);
   }
+  // ================================================================== mid-ground foundry structure (between the rail and the machinery)
+  // An underhung gantry crane spans the bay just under the HUD line: two braced portal legs at the frame edges, a
+  // box girder with a service catwalk, coolant mains with flanges and valves, hanging cable bundles and status
+  // lights. Its trolley carries the molten ladle (built after the static flush, it sways). Everything here is
+  // merged into the shared material buckets above, so it costs no extra draw calls except the coolant paint.
+  const GZ = -950, GY0 = 428, GY1 = 476, GX0 = -500, GX1 = 2500, LEGS = [150, 1850];
+  const TOR = new T.TorusGeometry(1, 0.13, 6, 18);
+  function handwheel(x, y, z, r, key = 'paintR') {
+    put(key, TOR, x, y, z, 0, 0, 0, r, r, r * 1.4);
+    for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; box(key, r * 1.9, r * 0.12, r * 0.12, x, y, z, 0, 0, a); }
+    put('steel', CYL8, x, y, z - r * 0.3, Math.PI / 2, 0, 0, r * 0.22, r * 0.8, r * 0.22);
+  }
+  function gauge(x, y, z, r) { put('steel', CYLG, x, y, z, Math.PI / 2, 0, 0, r, 3, r); put('gCool', CYL12, x, y, z + 1.6, Math.PI / 2, 0, 0, r * 0.78, 0.4, r * 0.78); box('black', r * 0.12, r * 0.7, 0.5, x, y + r * 0.2, z + 2, 0, 0, -0.6); }
+  // portal legs: four flanged corner posts with X bracing, a plinth with hazard band, vents and a status panel
+  for (const [i, lx] of LEGS.entries()) {
+    const face = i ? -1 : 1, w = 74, ya = -420, yb = GY0;
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [lx + a * w / 2, GZ + b * w / 2]);
+    for (const [cx, cz] of c) ibeam('plate', V(cx, ya, cz), V(cx, yb, cz), 16, 14, V(0, 0, 1));
+    for (let y = ya + 40, k = 0; y < yb - 60; y += 120, k++) {
+      for (let j = 0; j < 4; j++) { const [ax, az] = c[j], [bx, bz] = c[(j + 1) % 4]; bar('steel', V(ax, y, az), V(bx, y, bz), 5, 5); bar('steel', V(k % 2 ? ax : bx, y, k % 2 ? az : bz), V(k % 2 ? bx : ax, y + 120, k % 2 ? bz : az), 4, 4); }
+      for (const [cx, cz] of c) bolt(V(cx, y, cz + 8), V(0, 0, 1), 1.5);
+    }
+    // head block where the leg meets the girder, knee braces into the girder
+    cbox('blue', w + 30, 40, w + 20, lx, GY0 - 16, GZ, 3);
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) bolt(V(lx + a * (w / 2 + 6), GY0 - 16 + b * 12, GZ + w / 2 + 10.5), V(0, 0, 1), 2);
+    for (const s of [-1, 1]) ibeam('plate', V(lx + s * w / 2, GY0 - 150, GZ + w / 2 - 6), V(lx + s * 170, GY0, GZ + w / 2 - 6), 12, 10, V(0, 0, 1));
+    // plinth at catwalk level: hazard band, louvred vent, status panel with gauges
+    cbox('plate', w + 50, 90, w + 50, lx, 0, GZ, 4);
+    box('haz', w + 50, 16, 0.8, lx, 30, GZ + w / 2 + 25.6, 0, 0, 0, [6, 1]);
+    for (let k = 0; k < 5; k++) box('black', 60, 3, 2, lx, -30 + k * 8, GZ + w / 2 + 25.4, 0.5, 0, 0);
+    cbox('blue', 56, 70, 14, lx + face * 4, 120, GZ + w / 2 + 6, 2);
+    cbox('black', 44, 26, 2, lx + face * 4, 136, GZ + w / 2 + 13.6, 1);
+    box('gBlue', 36, 2.4, 1, lx + face * 4, 140, GZ + w / 2 + 14.8); box('gAmber', 10, 2.4, 1, lx + face * 4 - 12, 132, GZ + w / 2 + 14.8);
+    gauge(lx + face * 4 - 12, 102, GZ + w / 2 + 14, 7); gauge(lx + face * 4 + 12, 102, GZ + w / 2 + 14, 7);
+    beacon(lx + face * 4 + 16, 132, GZ + w / 2 + 16, '#59ff9a', 5, 0);
+    beacon(lx + face * 4 + 16, 124, GZ + w / 2 + 16, '#ff3b2f', 5, 1, sr(), 0.7);
+    beacon(lx, GY0 + 6, GZ + w / 2 + 14, '#ffb24a', 10, 2, sr(), 0.3);
+    beacon(lx - face * (w / 2), 300, GZ + w / 2 + 4, '#ff3b2f', 8, 1, sr(), 0.45);
+    // cable bundle clamped up the inside post
+    const cx = lx + face * (w / 2 + 12);
+    for (const [dz, r] of [[-6, 3.4], [2, 2.6], [9, 3]]) tube('rubber', V(cx, -300, GZ + w / 2 - 14 + dz), V(cx, GY0 - 30, GZ + w / 2 - 14 + dz), r, 6);
+    for (let y = -200; y < GY0 - 40; y += 90) cbox('steel', 12, 6, 30, cx, y, GZ + w / 2 - 12, 1);
+  }
+  // side work platforms cantilevered off the legs at mid height: grate deck, guard rails, ladder down the leg
+  for (const [i, lx] of LEGS.entries()) {
+    const face = i ? -1 : 1, xa = lx + face * 40, xb = lx + face * 300, py = 322, z0 = GZ - 30, z1 = GZ + 60;
+    const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb), xm = (x0 + x1) / 2;
+    box('grate', x1 - x0, 0.6, z1 - z0, xm, py, (z0 + z1) / 2);
+    for (const z of [z0, z1]) ibeam('plate', V(x0, py - 6, z), V(x1, py - 6, z), 12, 8, V(0, 1, 0));
+    for (let x = x0; x <= x1 + 1; x += 65) ibeam('plate', V(x, py - 5, z0), V(x, py - 5, z1), 9, 6, V(0, 1, 0));
+    bar('steel', V(xb, py - 10, z1 - 4), V(lx + face * 37, py - 150, z1 - 4), 5, 5, V(0, 0, 1));
+    bar('steel', V(xb, py - 10, z0 + 4), V(lx + face * 37, py - 150, z0 + 4), 5, 5, V(0, 0, 1));
+    for (let x = x0 + 6; x <= x1; x += 64) tube('steel', V(x, py, z1 - 3), V(x, py + 62, z1 - 3), 1.6, 6);
+    tube('steel', V(xb, py, z0 + 3), V(xb, py + 62, z0 + 3), 1.6, 6); tube('steel', V(xb, py, (z0 + z1) / 2), V(xb, py + 62, (z0 + z1) / 2), 1.6, 6);
+    tube('paintY', V(x0, py + 62, z1 - 3), V(x1, py + 62, z1 - 3), 2.2, 8); tube('steel', V(x0, py + 34, z1 - 3), V(x1, py + 34, z1 - 3), 1.3, 6);
+    tube('paintY', V(xb, py + 62, z0 + 3), V(xb, py + 62, z1 - 3), 2.2, 8);
+    box('haz', x1 - x0, 7, 0.6, xm, py + 3.5, z1 + 0.4, 0, 0, 0, [Math.round((x1 - x0) / 14), 1]);
+    // ladder down the front of the leg
+    const lz = GZ + 37 + 10, lxx = lx - face * 14;
+    for (const d of [-11, 11]) tube('steel', V(lxx + d, -60, lz), V(lxx + d, py + 40, lz), 1.5, 6);
+    for (let y = -40; y < py; y += 24) tube('steel', V(lxx - 11, y, lz), V(lxx + 11, y, lz), 1, 6);
+    // a crate and a tool locker on the deck, a work lamp
+    cbox('shutter', 46, 38, 40, xb - face * 50, py + 19, GZ + 5, 2); cbox('paintY', 20, 8, 1.5, xb - face * 50, py + 26, GZ + 25.5, 0.5);
+    cbox('blue', 30, 70, 26, xa + face * 30, py + 35, GZ - 10, 2); box('black', 2, 50, 1, xa + face * 30, py + 35, GZ + 3.6);
+    beacon(xb, py + 70, z1 - 3, '#ffb24a', 8, 2, sr(), 0.35);
+  }
+  // box girder: flanged top and bottom, stiffener ribs and bolt rows on the front web, hazard stripe on the soffit edge
+  cbox('blue', GX1 - GX0, GY1 - GY0, 60, (GX0 + GX1) / 2, (GY0 + GY1) / 2, GZ, 3);
+  for (const y of [GY0 + 2, GY1 - 2]) box('steel', GX1 - GX0, 4, 74, (GX0 + GX1) / 2, y, GZ);
+  for (let x = GX0 + 40; x < GX1; x += 80) {
+    box('steel', 4, GY1 - GY0 - 8, 4, x, (GY0 + GY1) / 2, GZ + 31.5);
+    for (const y of [GY0 + 9, GY1 - 9]) bolt(V(x + 20, y, GZ + 30.5), V(0, 0, 1), 1.3);
+  }
+  box('haz', GX1 - GX0, 3.5, 0.8, (GX0 + GX1) / 2, GY0 + 5.75, GZ + 37.6, 0, 0, 0, [Math.round((GX1 - GX0) / 16), 1]); // thin: it sits right under the HUD
+  // service catwalk along the front of the girder (grate deck, brackets, guard rail, toe board)
+  const CW0 = GZ + 38, CW1 = GZ + 96, CY = GY1 + 2;
+  box('grate', GX1 - GX0, 0.6, CW1 - CW0, (GX0 + GX1) / 2, CY, (CW0 + CW1) / 2);
+  box('steel', GX1 - GX0, 6, 2, (GX0 + GX1) / 2, CY - 3, CW1);
+  for (let x = GX0 + 30; x < GX1; x += 150) { bar('steel', V(x, GY0 + 14, CW0), V(x, CY - 2, CW1 - 2), 4, 4, V(0, 0, 1)); bar('steel', V(x, CY - 3, CW0), V(x, CY - 3, CW1), 4, 4); }
+  for (let x = GX0 + 20; x < GX1; x += 120) tube('steel', V(x, CY, CW1 - 2), V(x, CY + 58, CW1 - 2), 1.6, 6);
+  tube('paintY', V(GX0, CY + 58, CW1 - 2), V(GX1, CY + 58, CW1 - 2), 2.4, 8);
+  tube('steel', V(GX0, CY + 32, CW1 - 2), V(GX1, CY + 32, CW1 - 2), 1.4, 6);
+  box('steel', GX1 - GX0, 7, 1, (GX0 + GX1) / 2, CY + 4, CW1 - 1.5);
+  // coolant mains along the girder face, dropping down both legs; flanges, clamps, valves, sight bands
+  const CZ = GZ + 44;
+  for (const [y, r] of [[GY0 - 14, 6.5], [GY0 - 30, 5]]) {
+    tube('coolant', V(GX0, y, CZ - (r > 6 ? 0 : 10)), V(GX1, y, CZ - (r > 6 ? 0 : 10)), r, 12);
+    for (let x = GX0 + 100; x < GX1; x += 300) flange('steel', V(x, y, CZ - (r > 6 ? 0 : 10)), V(1, 0, 0), r, 3, 6);
+  }
+  for (let x = GX0 + 25; x < GX1; x += 150) { bar('steel', V(x, GY0 - 36, CZ - 10), V(x, GY0, CZ - 10), 3, 3); box('steel', 4, 3, 26, x, GY0 - 8, CZ - 8); }
+  for (let x = GX0 + 250; x < GX1; x += 600) if (x < 700 || x > 1300) { tube('gBlue', V(x - 7, GY0 - 14, CZ), V(x + 7, GY0 - 14, CZ), 6.9, 12); beacon(x, GY0 - 14, CZ + 8, '#49aefc', 10, 2, sr(), 0.2); }
+  for (const [i, lx] of LEGS.entries()) {
+    const face = i ? -1 : 1, px = lx - face * 52;
+    for (const [dz, r, y] of [[0, 6.5, GY0 - 14], [-10, 5, GY0 - 30]]) {
+      tube('coolant', V(px - face * (r > 6 ? 0 : 12), y, CZ + dz), V(px - face * (r > 6 ? 0 : 12), -300, CZ + dz), r, 12);
+      put('coolant', SPHG, px - face * (r > 6 ? 0 : 12), y, CZ + dz, 0, 0, 0, r * 1.05, r * 1.05, r * 1.05);
+      flange('steel', V(px - face * (r > 6 ? 0 : 12), 250, CZ + dz), V(0, 1, 0), r, 3, 6);
+      flange('steel', V(px - face * (r > 6 ? 0 : 12), 40, CZ + dz), V(0, 1, 0), r, 3, 6);
+    }
+    // gate valve on the main drop
+    cbox('steel', 22, 30, 22, px, 190, CZ, 2); put('steel', CYL12, px, 214, CZ, 0, 0, 0, 3, 30, 3);
+    handwheel(px, 230, CZ + 2, 13); gauge(px - face * 18, 168, CZ + 12, 6);
+    tube('gBlue', V(px, 300, CZ), V(px, 316, CZ), 6.9, 12);
+  }
+  // cable bundles drooping between hangers under the girder (kept off the centre, where the fighters read)
+  const hang = (x) => { bar('steel', V(x, GY0 - 40, GZ + 6), V(x, GY0, GZ + 6), 3, 3); cbox('steel', 14, 6, 18, x, GY0 - 42, GZ + 6, 1); };
+  for (const [xa, xb, sag] of [[-380, 60, 46], [520, 680, 30], [1940, 2380, 40]]) {
+    hang(xa); hang(xb);
+    for (const [dz, r, ds] of [[0, 2.8, 0], [7, 2.2, 6], [-6, 2.4, 10]]) drape(V(xa, GY0 - 44, GZ + 6 + dz), V(xb, GY0 - 44, GZ + 6 + dz), sag + ds, r);
+  }
+  // under-girder work lights (small cool points) and amber end markers
+  for (let x = GX0 + 160; x < GX1; x += 320) if (x < 640 || x > 1360) { cbox('plate', 22, 8, 14, x, GY0 - 4, GZ + 22, 1.5); box('gCool', 16, 1, 9, x, GY0 - 8.6, GZ + 22); beacon(x, GY0 - 12, GZ + 24, '#e8f4ff', 9, 0); }
+  // the trolley: underhung on the bottom flange, wheel trucks, hoist drum, motor housing
+  const TX = 1460, TY = GY0 - 28;
+  cbox('blue', 150, 34, 96, TX, TY, GZ, 4);
+  for (const s of [-1, 1]) for (const d of [-1, 1]) { put('black', CYLG, TX + s * 54, GY0 - 6, GZ + d * 40, Math.PI / 2, 0, 0, 10, 8, 10); }
+  cbox('blue', 56, 40, 70, TX - 92, TY + 2, GZ, 3);
+  for (let k = 0; k < 4; k++) box('black', 2, 26, 60, TX - 121, TY + 2, GZ - 24 + k * 16);
+  tube('steel', V(TX - 50, TY - 26, GZ), V(TX + 50, TY - 26, GZ), 15, 16);
+  for (let x = TX - 44; x <= TX + 44; x += 8) tube('black', V(x - 1.2, TY - 26, GZ), V(x + 1.2, TY - 26, GZ), 15.8, 16);
+  box('haz', 150, 6, 0.8, TX, TY - 13, GZ + 48.6, 0, 0, 0, [10, 1]);
+  beacon(TX + 70, TY + 4, GZ + 50, '#ff3b2f', 10, 1, sr(), 0.6); beacon(TX - 70, TY + 4, GZ + 50, '#ffb24a', 10, 2, sr(), 0.4);
+
+  // ribbed hull walls with viewports, closing the bay at both far sides (seen as the camera travels)
+  const HZ = -1480;
+  const bayGeo = (() => {
+    const w = 220, h = 1500, s = new T.Shape();
+    s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h); s.lineTo(-w / 2, h); s.closePath();
+    const rr = (x0, y0, x1, y1, r) => { const p = new T.Path(); p.moveTo(x0 + r, y0); p.lineTo(x1 - r, y0); p.quadraticCurveTo(x1, y0, x1, y0 + r); p.lineTo(x1, y1 - r); p.quadraticCurveTo(x1, y1, x1 - r, y1); p.lineTo(x0 + r, y1); p.quadraticCurveTo(x0, y1, x0, y1 - r); p.lineTo(x0, y0 + r); p.quadraticCurveTo(x0, y0, x0 + r, y0); return p; };
+    s.holes.push(rr(-62, 560, 62, 980, 40));
+    for (const y of [380, 1160]) { const p = new T.Path(); p.absarc(0, y, 26, 0, Math.PI * 2, true); s.holes.push(p); }
+    const g = new T.ExtrudeGeometry(s, { depth: 16, bevelEnabled: true, bevelThickness: 2, bevelSize: 2, bevelSegments: 1, curveSegments: 10 });
+    return g;
+  })();
+  function hullWall(xa, xb) {
+    for (let x = xa; x < xb; x += 220) {
+      put('blue', bayGeo, x + 110, -300, HZ, 0, 0, 0);
+      // viewport surround, porthole rings
+      for (const [w, h, y] of [[136, 8, 254], [136, 8, 686]]) box('steel', w, h, 10, x + 110, y, HZ + 20);
+      for (const s of [-1, 1]) box('steel', 8, 440, 10, x + 110 + s * 68, 470, HZ + 20);
+      for (const y of [80, 860]) put('steel', TOR, x + 110, y, HZ + 20, 0, 0, 0, 30, 30, 50);
+      for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; for (const y of [80, 860]) bolt(V(x + 110 + Math.cos(a) * 36, y + Math.sin(a) * 36, HZ + 19), V(0, 0, 1), 1.6); }
+      // horizontal stringers, seams and a louvred vent low on every other bay
+      for (const y of [140, 1000]) box('plate', 220, 22, 8, x + 110, y, HZ + 20);
+      if (((x - xa) / 220) % 2 === 0) for (let k = 0; k < 6; k++) box('black', 120, 3, 3, x + 110, 172 + k * 9, HZ + 19, 0.5, 0, 0);
+      else { cbox('black', 60, 30, 3, x + 110, 200, HZ + 19, 1); box('gAmber', 46, 2.4, 1, x + 110, 206, HZ + 21); beacon(x + 130, 194, HZ + 24, sr() < 0.5 ? '#59ff9a' : '#ffb24a', 6, sr() < 0.5 ? 0 : 2, sr(), 0.3); }
+      box('gBlue', 100, 2, 2, x + 110, 248, HZ + 26);
+      // deep rib between bays
+      ibeam('plate', V(x, -300, HZ + 30), V(x, 1220, HZ + 30), 60, 26, V(0, 0, 1));
+      for (let y = -200; y < 1200; y += 160) bolt(V(x, y, HZ + 62), V(0, 0, 1), 2);
+    }
+    ibeam('plate', V(xb, -300, HZ + 30), V(xb, 1220, HZ + 30), 60, 26, V(0, 0, 1));
+    box('haz', xb - xa, 16, 1, (xa + xb) / 2, -20, HZ + 22, 0, 0, 0, [Math.round((xb - xa) / 28), 1]);
+    // ceiling header beam with rib knees
+    cbox('blue', xb - xa + 60, 70, 90, (xa + xb) / 2, 1250, HZ + 20, 4);
+  }
+  hullWall(-930, -50);
+  hullWall(2050, 2930);
+  TOR.dispose(); bayGeo.dispose();
+
   flush(group);
 
   // ================================================================== the ring station (upper left), slowly turning
@@ -848,6 +1023,69 @@ export function build(ctx) {
   }
   ship.scale.setScalar(1.6);
   group.add(ship); hideInReflection.push(ship);
+
+  // ================================================================== the crane's ladle: hangs from the trolley, sways a little, molten charge
+  const ladle = new T.Group();
+  const LPY = TY - 41, RIM = -66, LR = 52, LH = 66; // pivot under the hoist drum; rim and body in local units
+  {
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tube('steel', V(a * 30, 0, b * 10), V(a * 8, -16, b * 4), 1.3, 6);
+    cbox('paintY', 34, 20, 22, 0, -22, 0, 3);
+    put('black', CYLG, 0, -19, 0, Math.PI / 2, 0, 0, 11, 24, 11);
+    box('haz', 34, 4, 0.6, 0, -29, 11.4, 0, 0, 0, [3, 1]);
+    put('steel', CYL8, 0, -35, 0, 0, 0, 0, 3.5, 8, 3.5);
+    { const hk = new T.TorusGeometry(9, 2.6, 6, 14, Math.PI * 1.5); put('steel', hk, 0, -44, 0, 0, 0, Math.PI * 0.75); hk.dispose(); }
+    // bail: cross bar and straps down to the trunnions
+    cbox('paintW', 2 * LR + 34, 10, 14, 0, -52, 0, 2);
+    for (const s of [-1, 1]) { cbox('paintW', 12, -52 - (RIM - 24) + 6, 14, s * (LR + 11), (-52 + RIM - 24) / 2, 0, 2); put('steel', CYLG, s * (LR + 6), RIM - 24, 0, 0, 0, Math.PI / 2, 9, 20, 9); bolt(V(s * (LR + 17.5), RIM - 24, 0), V(s, 0, 0), 3); }
+    // body: lathe shell with reinforcing bands, a pouring lip, a slag-crusted rim
+    const prof = [[0, RIM - LH], [LR - 14, RIM - LH], [LR - 4, RIM - LH + 8], [LR, RIM - LH + 26], [LR + 3, RIM - 6], [LR + 7, RIM - 2], [LR + 7, RIM + 2], [LR - 2, RIM + 2], [LR - 4, RIM - 10]].map(([r, y]) => new T.Vector2(r, y));
+    const lg = new T.LatheGeometry(prof, 28); put('plate', lg, 0, 0, 0); lg.dispose();
+    for (const y of [RIM - 18, RIM - 46]) tube('black', V(0, y - 3, 0), V(0, y + 3, 0), LR + 2.6, 28);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; box('steel', 3, LH - 30, 3, Math.cos(a) * (LR + 1.5), RIM - LH / 2 - 6, Math.sin(a) * (LR + 1.5), 0, -a, 0); }
+    cbox('plate', 26, 12, 30, LR - 2, RIM - 2, 20, 2, 0, -0.5, 0.25);
+    box('gForge', 14, 1.6, 18, LR + 2, RIM + 3.2, 22, 0, -0.5, 0.25);
+    for (const [ang, len] of [[0.35, 16], [0.55, 9], [0.8, 12], [-0.2, 6]]) box('gForge', 2.2, len, 2.2, Math.sin(ang) * (LR + 7.6), RIM - 2 - len / 2, Math.cos(ang) * (LR + 7.6), 0, ang, 0);
+    tube('gForge', V(0, RIM + 1.4, 0), V(0, RIM + 2.6, 0), LR + 1, 28);
+    flush(ladle, false);
+  }
+  const moltenMat = new T.ShaderMaterial({
+    uniforms: { time: { value: 0 } }, fog: false, toneMapped: false,
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float time; varying vec2 vP;
+      float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+      void main(){ vec2 p = vP * 0.09;
+        float a = n2(p + vec2(time * 0.21, time * 0.13)) * 0.6 + n2(p * 2.3 - vec2(time * 0.17, -time * 0.11)) * 0.4;
+        float crust = smoothstep(0.52, 0.72, n2(p * 1.4 + vec2(-time * 0.05, time * 0.04)) * 0.7 + a * 0.3);
+        vec3 hot = mix(vec3(1.0, 0.32, 0.05), vec3(1.9, 1.05, 0.42), smoothstep(0.35, 0.75, a));
+        float edge = smoothstep(${(LR - 10).toFixed(1)}, ${(LR - 3).toFixed(1)}, length(vP));
+        vec3 c = mix(hot, vec3(0.16, 0.05, 0.02), crust * 0.85 + edge * 0.6);
+        gl_FragColor = vec4(c * 1.4, 1.0); }`,
+  });
+  { const mg = new T.CircleGeometry(LR - 2, 28); mg.rotateX(-Math.PI / 2); const m = new T.Mesh(mg, moltenMat); m.position.y = RIM - 7; ladle.add(m); }
+  ladle.position.set(TX, LPY, GZ); group.add(ladle); hideInReflection.push(ladle);
+  const LADLE_TOP = V(TX, LPY + RIM - 6, GZ);
+  beacon(LADLE_TOP.x, LADLE_TOP.y + 4, LADLE_TOP.z + 6, '#ff7a2a', 80, 2, 0.1, 0.11);
+  beacon(LADLE_TOP.x + LR, LADLE_TOP.y + 4, LADLE_TOP.z + 26, '#ffb060', 40, 2, 0.6, 0.27);
+  // rising embers over the charge (one Points draw, animated in the shader)
+  const embers = (() => {
+    const n = 48, pos = new Float32Array(n * 3), sd = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const a = sr() * 6.283, r = Math.sqrt(sr()) * (LR - 8); pos.set([LADLE_TOP.x + Math.cos(a) * r, LADLE_TOP.y, LADLE_TOP.z + Math.sin(a) * r], i * 3); sd[i] = sr(); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('sd', new T.BufferAttribute(sd, 1));
+    const m = new T.ShaderMaterial({
+      uniforms: { time: { value: 0 }, scale: { value: 800 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false, toneMapped: false,
+      vertexShader: `attribute float sd; uniform float time; uniform float scale; varying float vA;
+        void main(){ float t = fract(time * (0.18 + sd * 0.22) + sd * 7.0);
+          vec3 p = position + vec3(sin(sd * 40.0 + t * 5.0) * 14.0 * t, t * (150.0 + sd * 120.0), cos(sd * 23.0 + t * 4.0) * 10.0 * t);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); vA = smoothstep(0.0, 0.06, t) * (1.0 - t) * (1.0 - t);
+          gl_PointSize = max(3.2 * scale / -mv.z, 1.2); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = exp(-d * d * 6.0) * vA; gl_FragColor = vec4(vec3(1.0, 0.55, 0.18) * a * 1.6, 1.0); }`,
+    });
+    const p = new T.Points(g, m); p.frustumCulled = false; return p;
+  })();
+  group.add(embers); hideInReflection.push(embers);
+  // one small warm light at the ladle: it reaches the girder, trolley and legs but stops well short of the fighters
+  const ladleLight = new T.PointLight(col('#ff7a30'), 0, 720, 2); ladleLight.position.set(TX, LADLE_TOP.y - 10, GZ + 110); group.add(ladleLight);
 
   // ================================================================== glTF props (Poly Haven, CC0): pipe fittings, wall power boxes
   // pieces are merged per material after loading; positions in world units (1 unit = 1 cm)
@@ -976,6 +1214,9 @@ export function build(ctx) {
     // presses: slow stroke, a short pause at the bottom
     { const side = cx < XC ? -1 : 1, f = Math.min(1, Math.max(0, (Math.abs(cx - XC) - 150) / 300));
       forgeLight.position.x = side < 0 ? -420 : 2440; forgeLight.intensity = 9e5 * f * f * (0.85 + 0.15 * Math.sin(sec * 3.1) * Math.sin(sec * 7.3)); }
+    moltenMat.uniforms.time.value = sec; embers.material.uniforms.time.value = sec; embers.material.uniforms.scale.value = sc;
+    ladle.rotation.z = Math.sin(sec * 0.61) * 0.012; ladle.rotation.x = Math.sin(sec * 0.43 + 1.0) * 0.008;
+    ladleLight.intensity = 0.9e5 * (0.88 + 0.12 * Math.sin(sec * 2.3) * Math.sin(sec * 5.9));
     for (const p of presses) { const k = (sec / 7 + p.phase) % 1; const s = k < 0.45 ? k / 0.45 : k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45; p.ram.position.y = p.y - 150 * (s * s * (3 - 2 * s)); }
     const per = 46, k = (sec % per) / per;
     ship.visible = k < 0.62;

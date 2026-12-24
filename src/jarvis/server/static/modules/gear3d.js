@@ -77,18 +77,34 @@ function weights(T, g, name, Anim, k, J) {
 export function attachGear(T, set, { k, J, skeleton, bindMatrix, parent, Anim }) {
   const meshes = [], mats = [], has = new Set();
   if (!set) return { meshes, mats, has };
-  const cache = new Map();
+  // Pieces that share a material (and the same vertex attributes) are merged into one skinned mesh: each piece is
+  // already weighted per vertex, so merging changes nothing visible but saves a colour and a shadow draw per piece.
+  const groups = new Map();
   for (const piece of set.meshes) {
     if (/^rock/.test(piece.name)) continue;
     const g = piece.geometry.clone(); g.scale(k, k, k);
     const [si, sw] = weights(T, g, piece.name, Anim, k, J);
     g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4, true));
-    let mat = cache.get(piece.material);
-    if (!mat) { mat = gearMaterial(T, piece.material, set.id, piece.name); cache.set(piece.material, mat); mats.push(mat); }
-    const sm = new T.SkinnedMesh(g, mat);
-    sm.name = 'gear-' + piece.name; sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false;
-    parent.add(sm); sm.bind(skeleton, bindMatrix);
-    meshes.push(sm); has.add(piece.name.split('_')[0]);
+    const key = Object.keys(g.attributes).sort().join(',') + (g.index ? '|i' : '|n');
+    let grp = groups.get(piece.material);
+    if (!grp) groups.set(piece.material, grp = new Map());
+    if (!grp.has(key)) grp.set(key, []);
+    grp.get(key).push([g, piece.name]);
+    has.add(piece.name.split('_')[0]);
+  }
+  for (const [src, byKey] of groups) {
+    const mat = gearMaterial(T, src, set.id, ''); mats.push(mat);
+    for (const list of byKey.values()) {
+      const merged = list.length > 1 && T.mergeGeometries ? T.mergeGeometries(list.map((x) => x[0])) : null;
+      const parts = merged ? [[merged, list[0][1]]] : list;
+      if (merged) list.forEach((x) => x[0].dispose());
+      for (const [g, name] of parts) {
+        const sm = new T.SkinnedMesh(g, mat);
+        sm.name = 'gear-' + name; sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false;
+        parent.add(sm); sm.bind(skeleton, bindMatrix);
+        meshes.push(sm);
+      }
+    }
   }
   return { meshes, mats, has };
 }

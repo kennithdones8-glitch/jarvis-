@@ -35,6 +35,14 @@ Download endpoints used: `https://ambientcg.com/get?file=<ID>_1K-JPG.zip` (Metal
   centre emblem and scuff/grime passes were composited procedurally (`_src` tooling, numpy + Pillow).
   Stencil lettering was rasterised from DejaVu Sans Bold (Bitstream Vera / DejaVu licence, free to
   embed in raster output).
+- Deck wear pass (Dec 2026): grime packed into the plate seams and corners (rougher, darker, less metallic),
+  a traffic-polished lane streaked along the fighting axis, and boot scuffs, baked into `floor_arm.webp` and
+  `floor_color.webp` from the earlier atlas with numpy + Pillow (no new third-party source).
+- Mid-ground foundry structure (Dec 2026): the gantry crane (braced portal legs, box girder, service catwalk,
+  side work platforms, ladders), the underhung trolley and hanging ladle with its molten-metal shader and
+  embers, coolant mains with flanges, gate valves, handwheels and gauges, cable bundles, the ribbed hull walls
+  with viewports and portholes, and the deck drain grates are all modelled in code in `modules/arena-forge.js`
+  and reuse the CC0 materials listed above. No new files were added for them.
 - All structural geometry (deck plates, curb, rails, catwalks, I-beams, trusses, vessels, presses,
   turbine set, docking arm, freighter, station modules), the planet/cloud/atmosphere shaders, window and
   solar-cell textures are authored in code in `modules/arena-forge.js`.
