@@ -9,6 +9,9 @@ import * as Clips from './modules/clips3d.js'; // [anim2] baked mocap + hand-key
 import { loadOutfits, buildOutfit, skinMaterial, addRim, RIM } from './modules/outfits.js'; // [outfits] modelled clothing and armour
 import { loadGear, attachGear, rockVariants } from './modules/gear3d.js'; // [gear] modelled helmets, mask, ears, hair cards, stones
 import { build as buildForgeArena } from './modules/arena-forge.js';
+import * as Rig from './modules/rig38.js'; // [rig38] 38-bone fighter skeleton
+Rig.init(T);
+const RIG38 = !/[?&]rig=12\b/.test(location.search); // [rig38] ?rig=12 keeps the original 12-bone skin for comparison
 import { build as buildNeonArena } from './modules/arena-neon.js';
 import { build as buildRoofArena } from './modules/arena-roof.js';
 
@@ -42,9 +45,10 @@ const BODY = R ? await (async () => {
       fetch(new URL('./bodies.bin', import.meta.url)).then(r => r.arrayBuffer())]);
     const n = meta.count, J = {};
     for (const [k, v] of Object.entries(meta.variants)) J[k] = { pos: new Float32Array(bin, v.pos, n * 3), joints: Object.fromEntries(Object.entries(v.joints).map(([a, b]) => [a, V(...b)])), sole: v.min[1],
-      open: v.open ? { idx: new Uint16Array(bin, v.open.idx, v.open.count), d: new Float32Array(bin, v.open.delta, v.open.count * 3) } : null };
+      open: v.open ? { idx: new Uint16Array(bin, v.open.idx, v.open.count), d: new Float32Array(bin, v.open.delta, v.open.count * 3) } : null, rig: v.rig || null };
     return { n, tris: meta.tris, index: (meta.index_type === 'u16' ? new Uint16Array(bin, meta.index, meta.tris * 3) : new Uint32Array(bin, meta.index, meta.tris * 3)),
-      si: new Uint8Array(bin, meta.skinIndex, n * 4), sw: new Uint8Array(bin, meta.skinWeight, n * 4), part: new Uint8Array(bin, meta.part, n), v: J };
+      si: new Uint8Array(bin, meta.skinIndex, n * 4), sw: new Uint8Array(bin, meta.skinWeight, n * 4), part: new Uint8Array(bin, meta.part, n), v: J,
+      rig: meta.rig && meta.skinIndex38 != null ? { ...meta.rig, si: new Uint8Array(bin, meta.skinIndex38, n * 4), sw: new Uint8Array(bin, meta.skinWeight38, n * 4) } : null };
   } catch (e) { console.warn('Paragon Clash: body meshes unavailable, using built-in shapes', e); return null; }
 })() : null;
 // [outfits] modelled clothing/armour per hero (falls back to the painted costume when a hero has none)
@@ -880,10 +884,14 @@ class Hero {
     // geometry: body + gear, merged
     const OF = this.beast ? null : OUTFITS[id] && OUTFITS[id].body === BODY_OF[id] ? OUTFITS[id] : null; // [outfits]
     const n = BODY.n, pos = new Float32Array(n * 3), srcP = OF && OF.bodyPos ? OF.bodyPos : VB.pos; for (let i = 0; i < n * 3; i++) pos[i] = srcP[i] * k; // [outfits] reshaped body (Flailo's vinyl head)
+    // [rig38] outfitted heroes (not the stretchy one) skin the body and outfit to the 38-bone skeleton
+    const nOld = 13 + Anim.extraRest(J, k).length;
+    const use38 = RIG38 && !!(BODY.rig && VB.rig && OF && !OF.stretchy && !this.beast && OF.layers.every(L => L.si38));
     const body = new T.BufferGeometry();
     body.setAttribute('position', new T.BufferAttribute(pos, 3)); body.setIndex(new T.BufferAttribute(BODY.index.slice(), 1)); body.computeVertexNormals();
     if (OF) body.setIndex(new T.BufferAttribute(OF.bodyIndex.slice(), 1)); // [outfits] skin hidden under clothes is not drawn
-    body.setAttribute('skinIndex', new T.BufferAttribute(BODY.si.slice(), 4)); body.setAttribute('skinWeight', new T.BufferAttribute(BODY.sw.slice(), 4, true));
+    if (use38) { body.setAttribute('skinIndex', new T.BufferAttribute(Rig.skinAttrs(BODY.rig.si, nOld), 4)); body.setAttribute('skinWeight', new T.BufferAttribute(BODY.rig.sw.slice(), 4, true)); }
+    else { body.setAttribute('skinIndex', new T.BufferAttribute(BODY.si.slice(), 4)); body.setAttribute('skinWeight', new T.BufferAttribute(BODY.sw.slice(), 4, true)); }
     body.setAttribute('part', new T.BufferAttribute(BODY.part.slice(), 1));
     const geos = [body];
     if (!OF) for (const g of heroGear(this.beast ? 'beast' : id, J0, k, { pos, nrm: body.attributes.normal.array })) geos.push(g);
@@ -920,9 +928,11 @@ class Hero {
       b.userData.str = new T.Matrix4();
       b.updateMatrix = function () { this.matrix.compose(this.position, this.quaternion, this.scale).multiply(this.userData.str); this.matrixWorldNeedsUpdate = true; };
     }
+    this.r38 = null; let allBones = bones;
+    if (use38) { this.r38 = Rig.create(BODY.rig, VB.rig, k); sm.add(this.r38.root); allBones = bones.concat(this.r38.bones); }
     this.rig = new T.Group(); this.rig.add(sm); this.g.add(this.rig);
-    sm.updateMatrixWorld(true); sm.bind(new T.Skeleton(bones));
-    if (OF) { this.outfit = buildOutfit(T, OF, k, sm.skeleton, sm.bindMatrix, this.rig); this.m.mats.push(...this.outfit.mats); } // [outfits]
+    sm.updateMatrixWorld(true); sm.bind(new T.Skeleton(allBones));
+    if (OF) { this.outfit = buildOutfit(T, OF, k, sm.skeleton, sm.bindMatrix, this.rig, use38 ? { off38: nOld } : null); this.m.mats.push(...this.outfit.mats); } // [outfits]
     if (GS) { // [gear] modelled helmet / mask / ears / hair cards on the head, ear and ponytail bones
       this.gear = attachGear(T, GS, { k, J, skeleton: sm.skeleton, bindMatrix: sm.bindMatrix, parent: this.rig, Anim });
       this.m.mats.push(...this.gear.mats);
@@ -1019,6 +1029,7 @@ class Hero {
         M.set(1 + f1 * r.x * r.x, f1 * r.x * r.y, f1 * r.x * r.z, 0, f1 * r.y * r.x, 1 + f1 * r.y * r.y, f1 * r.y * r.z, 0, f1 * r.z * r.x, f1 * r.z * r.y, 1 + f1 * r.z * r.z, 0, 0, 0, 0, 1); }
     }
     Anim.secondary(this.anim, this, f, P, ox, oy); // feet, ponytail, ears, hit-stop shudder
+    if (this.r38) Rig.poseFromP(this.r38, P, B, this.J); // [rig38]
     // world-space anchors for effects and gear that is not part of the body
     const Wd = (l) => V(ox + face * l.x, GROUND - oy + l.y, l.z), Wv = (d) => V(face * d.x, d.y, d.z);
     const fist1 = Wd(P[1].wr.clone().addScaledVector(P[1].dH, 0.5 * k * this.rF)), fist2 = Wd(P[2].wr.clone().addScaledVector(P[2].dH, 0.5 * k * this.rF));

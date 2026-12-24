@@ -589,6 +589,49 @@ def takedown():
 add('takedown', takedown(), src_='hand-keyed', c=8, h=12, e=46, lin=1)
 
 
+# ---- CMU motion capture (mocap.cs.cmu.edu, NSF EIA-0196217): real boxing and karate in place of the generic and
+# hand-keyed strikes. Each window starts and ends in the performer's guard; '#<joint>@<s>' faces the clip along the
+# strike at contact (boxers stand bladed, so hip facing would aim every punch off-line). L is the lead side.
+CMU = os.environ.get('CMU_BVH', '/home/user/una-dinosauria/cmu-mocap/data/')
+def cmu(name, f, t0, t1, tc, aim, limb=None, travel=0.3, **kw):
+    spec = f'{CMU}{f}@{t0:.3f}-{t1:.3f}#{aim}@{tc:.3f}'
+    fr = mocap_poses('cmu', spec)
+    # the engine owns the fighter's travel: take out the performer's net drift (start -> end), and cap what remains
+    n = len(fr); h0 = fr[0].hip.copy(); h1 = fr[-1].hip.copy()
+    for i, p in enumerate(fr):
+        u = i / max(1, n - 1); d = (h0 + (h1 - h0) * u) - h0; d[1] = 0
+        rel = p.hip - d - h0; rel[1] = 0
+        for ax in (0, 2):
+            if abs(rel[ax]) > travel: d[ax] += np.sign(rel[ax]) * (abs(rel[ax]) - travel)
+        p.hip = p.hip - d
+        for sd in p.an: p.an[sd] = p.an[sd] - d
+    c = int(round((tc - t0) * 30))
+    m = dict(c=c, h=min(c + 2, len(fr) - 2), e=len(fr) - 1, **kw)
+    if limb: m['limb'] = limb
+    add(name, fr, src_=f'CMU {f} {t0:.2f}-{t1:.2f}s', **m)
+if os.path.isdir(CMU):
+    cmu('jab', '014/14_01.bvh', 40.85, 41.75, 41.20, 'wrL', 'hL')
+    cmu('cross', '014/14_01.bvh', 8.25, 9.35, 8.67, 'wrR', 'hR')
+    cmu('hook', '014/14_01.bvh', 23.95, 24.95, 24.30, 'wrL', 'hL')
+    cmu('overhand', '013/13_17.bvh', 4.90, 6.00, 5.30, 'wrR')
+    cmu('rearUp', '014/14_01.bvh', 29.00, 30.00, 29.43, 'wrR')
+    cmu('round', '135/135_07.bvh', 5.90, 7.30, 6.43, 'anR')
+    cmu('kick', '135/135_11.bvh', 4.55, 5.90, 5.07, 'anR')
+    cmu('knee', '075/75_16.bvh', 1.50, 2.80, 2.03, 'knR')
+    cmu('spin', '090/90_06.bvh', 2.90, 4.60, 3.70, 'anL')
+    # per-hero styles: the same input, each fighter's own martial art ('<clip>@<hero id>' overrides '<clip>')
+    cmu('jab@kitsune', '135/135_09.bvh', 8.60, 9.60, 9.03, 'wrL', 'hL')        # karate lunge punch
+    cmu('round@kitsune', '135/135_11.bvh', 12.60, 13.90, 13.17, 'anL')          # lead-leg side kick
+    cmu('jab@warden', '014/14_03.bvh', 26.75, 27.80, 27.20, 'wrL', 'hL')       # long stepping jab
+    cmu('kick@graven', '135/135_04.bvh', 6.20, 7.50, 6.77, 'anR')             # front kick
+    cmu('kick@aerion', '090/90_05.bvh', 1.70, 3.30, 2.43, 'anL')              # jumping spin kick
+    cmu('jab@graven', '014/14_03.bvh', 26.75, 27.80, 27.20, 'wrL', 'hL')
+    cmu('cross@graven', '015/15_13.bvh', 52.50, 54.00, 53.23, 'wrR', 'hR')     # heavy planted straight
+    cmu('cross@flux', '080/80_10.bvh', 2.05, 3.10, 2.50, 'wrR', 'hR')
+else:
+    print('CMU data not found at', CMU, '- keeping the hand-keyed strikes')
+
+
 # ---------------------------------------------------------------- write
 def main(out):
     os.makedirs(out, exist_ok=True)

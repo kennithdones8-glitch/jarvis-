@@ -208,6 +208,12 @@ for vi in range(N):
         skin_i[vi, k] = g; skin_w[vi, k] = ws[k]
     parts[vi] = part(best[1]) if best[1] else 0
 
+# ---- the 38-bone fighter skeleton (tools/skeleton.py): its own weights, merged from the same MakeHuman weights
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import skeleton as SK
+skin_i38, _jw38 = SK.weights(bones, wmat, N); skin_w38 = SK.quantize(_jw38)
+
 # ---- convert MakeHuman axes (x = character's left, y up, z front) to the game's rest frame (x forward, y up, z = lead side)
 def to_game(p):
     p = np.asarray(p)
@@ -241,6 +247,8 @@ for _ in range(4):
         newp[vi] = int(np.argmax(votes))
     parts = newp
 meta['part'] = push(parts)
+meta['skinIndex38'] = push(skin_i38); meta['skinWeight38'] = push(skin_w38)
+meta['rig'] = {'names': SK.KEEP, 'parent': SK.parents(bones)}
 for name, spec in VARIANTS.items():
     P = shaped(spec)
     Pf = fists(P)
@@ -289,8 +297,9 @@ for name, spec in VARIANTS.items():
     Popen = P[used]
     dl = to_game(Popen[hand] - Pf[hand]).astype(np.float32)
     mo = {'idx': push(np.array(hand, dtype=np.uint16)), 'count': len(hand), 'delta': push(dl)}
+    rig_heads = [[round(float(x), 5) for x in to_game(head(P, bn))] for bn in SK.KEEP]
     meta['variants'][name] = {'pos': push(pos), 'open': mo, 'joints': {k: [round(float(x), 5) for x in to_game(v)] for k, v in J.items()},
-                              'min': pos.min(axis=0).tolist(), 'max': pos.max(axis=0).tolist()}
+                              'min': pos.min(axis=0).tolist(), 'max': pos.max(axis=0).tolist(), 'rig': rig_heads}
 open(f'{OUT}/bodies.bin', 'wb').write(b''.join(blobs))
 json.dump(meta, open(f'{OUT}/bodies.json', 'w'))
 print('vertices', N, 'triangles', len(tris), 'bytes', offset)

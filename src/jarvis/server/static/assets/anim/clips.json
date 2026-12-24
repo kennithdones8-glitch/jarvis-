@@ -59,26 +59,26 @@
 },
 "jab": {
 "off": 219,
-"n": 27,
+"n": 28,
 "loop": false,
-"src": "UAL1 Punch_Jab",
-"c": 6,
-"h": 8,
-"e": 26,
+"src": "CMU 014/14_01.bvh 40.85-41.75s",
+"c": 11,
+"h": 13,
+"e": 27,
 "limb": "hL"
 },
 "cross": {
-"off": 246,
-"n": 31,
+"off": 247,
+"n": 34,
 "loop": false,
-"src": "UAL1 Punch_Cross",
-"c": 9,
-"h": 12,
-"e": 30,
+"src": "CMU 014/14_01.bvh 8.25-9.35s",
+"c": 13,
+"h": 15,
+"e": 33,
 "limb": "hR"
 },
 "low": {
-"off": 277,
+"off": 281,
 "n": 27,
 "loop": false,
 "src": "UAL1 Punch_Jab on hand-keyed crouch",
@@ -88,27 +88,26 @@
 "limb": "hL"
 },
 "hook": {
-"off": 304,
-"n": 21,
+"off": 308,
+"n": 31,
 "loop": false,
-"src": "hand-keyed",
-"c": 7,
-"h": 9,
-"e": 20,
+"src": "CMU 014/14_01.bvh 23.95-24.95s",
+"c": 11,
+"h": 13,
+"e": 30,
 "limb": "hL"
 },
 "kick": {
-"off": 325,
-"n": 23,
+"off": 339,
+"n": 41,
 "loop": false,
-"src": "hand-keyed",
-"c": 8,
-"h": 10,
-"e": 22,
-"limb": "fL"
+"src": "CMU 135/135_11.bvh 4.55-5.90s",
+"c": 16,
+"h": 18,
+"e": 40
 },
 "sweep": {
-"off": 348,
+"off": 380,
 "n": 26,
 "loop": false,
 "src": "hand-keyed",
@@ -118,7 +117,7 @@
 "limb": "fL"
 },
 "up": {
-"off": 374,
+"off": 406,
 "n": 22,
 "loop": false,
 "src": "hand-keyed",
@@ -128,25 +127,25 @@
 "limb": "hL"
 },
 "jump": {
-"off": 396,
+"off": 428,
 "n": 12,
 "loop": false,
 "src": "UAL2 NinjaJump_Start"
 },
 "air": {
-"off": 408,
+"off": 440,
 "n": 60,
 "loop": true,
 "src": "UAL2 NinjaJump_Idle_Loop"
 },
 "land": {
-"off": 468,
+"off": 500,
 "n": 18,
 "loop": false,
 "src": "UAL2 NinjaJump_Land"
 },
 "airK": {
-"off": 486,
+"off": 518,
 "n": 18,
 "loop": false,
 "src": "hand-keyed on UAL2 NinjaJump_Idle_Loop",
@@ -156,7 +155,7 @@
 "limb": "fL"
 },
 "airP": {
-"off": 504,
+"off": 536,
 "n": 27,
 "loop": false,
 "src": "UAL1 Punch_Jab over UAL2 NinjaJump_Idle_Loop",
@@ -166,7 +165,7 @@
 "limb": "hL"
 },
 "cast": {
-"off": 531,
+"off": 563,
 "n": 23,
 "loop": false,
 "src": "hand-keyed",
@@ -176,7 +175,7 @@
 "limb": "hb"
 },
 "throw": {
-"off": 554,
+"off": 586,
 "n": 41,
 "loop": false,
 "src": "UAL2 OverhandThrow",
@@ -186,107 +185,107 @@
 "limb": "hR"
 },
 "hitH": {
-"off": 595,
+"off": 627,
 "n": 14,
 "loop": false,
 "src": "UAL1 Hit_Head"
 },
 "hitC": {
-"off": 609,
+"off": 641,
 "n": 11,
 "loop": false,
 "src": "UAL1 Hit_Chest"
 },
 "knock": {
-"off": 620,
+"off": 652,
 "n": 26,
 "loop": false,
 "src": "UAL2 Hit_Knockback",
 "land": 8
 },
 "ko": {
-"off": 646,
+"off": 678,
 "n": 73,
 "loop": false,
 "src": "UAL1 Death01"
 },
 "getup": {
-"off": 719,
+"off": 751,
 "n": 47,
 "loop": false,
 "src": "UAL2 LayToIdle"
 },
 "dashF": {
-"off": 766,
+"off": 798,
 "n": 13,
 "loop": false,
 "src": "UAL1 Sprint_Loop (legs) + guard"
 },
 "dashB": {
-"off": 779,
+"off": 811,
 "n": 17,
 "loop": false,
 "src": "hand-keyed"
 },
 "win": {
-"off": 796,
+"off": 828,
 "n": 25,
 "loop": false,
 "src": "hand-keyed on UAL1 Idle_Loop"
 },
 "winLoop": {
-"off": 821,
+"off": 853,
 "n": 76,
 "loop": true,
 "src": "UAL2 Idle_FoldArms_Loop"
 },
 "overhand": {
-"off": 897,
-"n": 23,
+"off": 929,
+"n": 34,
 "loop": false,
-"src": "hand-keyed",
-"c": 9,
-"h": 11,
-"e": 22
+"src": "CMU 013/13_17.bvh 4.90-6.00s",
+"c": 12,
+"h": 14,
+"e": 33
 },
 "rearUp": {
-"off": 920,
-"n": 22,
+"off": 963,
+"n": 31,
 "loop": false,
-"src": "hand-keyed",
-"c": 8,
-"h": 10,
-"e": 21
+"src": "CMU 014/14_01.bvh 29.00-30.00s",
+"c": 13,
+"h": 15,
+"e": 30
 },
 "round": {
-"off": 942,
-"n": 24,
+"off": 994,
+"n": 43,
 "loop": false,
-"src": "hand-keyed",
-"c": 8,
-"h": 10,
-"e": 23
+"src": "CMU 135/135_07.bvh 5.90-7.30s",
+"c": 16,
+"h": 18,
+"e": 42
 },
 "spin": {
-"off": 966,
-"n": 27,
+"off": 1037,
+"n": 52,
 "loop": false,
-"src": "hand-keyed",
-"c": 10,
-"h": 12,
-"e": 26
+"src": "CMU 090/90_06.bvh 2.90-4.60s",
+"c": 24,
+"h": 26,
+"e": 51
 },
 "knee": {
-"off": 993,
-"n": 22,
+"off": 1089,
+"n": 40,
 "loop": false,
-"src": "hand-keyed",
-"c": 10,
-"h": 12,
-"e": 21
+"src": "CMU 075/75_16.bvh 1.50-2.80s",
+"c": 16,
+"h": 18,
+"e": 39
 },
 "takedown": {
-"off": 1015,
+"off": 1129,
 "n": 47,
 "loop": false,
 "src": "hand-keyed",
@@ -294,6 +293,83 @@
 "h": 12,
 "e": 46,
 "lin": 1
+},
+"jab@kitsune": {
+"off": 1176,
+"n": 31,
+"loop": false,
+"src": "CMU 135/135_09.bvh 8.60-9.60s",
+"c": 13,
+"h": 15,
+"e": 30,
+"limb": "hL"
+},
+"round@kitsune": {
+"off": 1207,
+"n": 40,
+"loop": false,
+"src": "CMU 135/135_11.bvh 12.60-13.90s",
+"c": 17,
+"h": 19,
+"e": 39
+},
+"jab@warden": {
+"off": 1247,
+"n": 32,
+"loop": false,
+"src": "CMU 014/14_03.bvh 26.75-27.80s",
+"c": 13,
+"h": 15,
+"e": 31,
+"limb": "hL"
+},
+"kick@graven": {
+"off": 1279,
+"n": 40,
+"loop": false,
+"src": "CMU 135/135_04.bvh 6.20-7.50s",
+"c": 17,
+"h": 19,
+"e": 39
+},
+"kick@aerion": {
+"off": 1319,
+"n": 49,
+"loop": false,
+"src": "CMU 090/90_05.bvh 1.70-3.30s",
+"c": 22,
+"h": 24,
+"e": 48
+},
+"jab@graven": {
+"off": 1368,
+"n": 32,
+"loop": false,
+"src": "CMU 014/14_03.bvh 26.75-27.80s",
+"c": 13,
+"h": 15,
+"e": 31,
+"limb": "hL"
+},
+"cross@graven": {
+"off": 1400,
+"n": 46,
+"loop": false,
+"src": "CMU 015/15_13.bvh 52.50-54.00s",
+"c": 22,
+"h": 24,
+"e": 45,
+"limb": "hR"
+},
+"cross@flux": {
+"off": 1446,
+"n": 32,
+"loop": false,
+"src": "CMU 080/80_10.bvh 2.05-3.10s",
+"c": 14,
+"h": 16,
+"e": 31,
+"limb": "hR"
 }
 }
 }

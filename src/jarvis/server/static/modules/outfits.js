@@ -64,6 +64,7 @@ export async function loadOutfits(T, base) {
           nrm: L.fmt === 'h' ? new Int8Array(bin, L.nrm, n * 3) : new Float32Array(bin, L.nrm, n * 3),
           uv: L.fmt === 'h' ? f16(new Uint16Array(bin, L.uv, n * 2)) : new Float32Array(bin, L.uv, n * 2),
           si: new Uint8Array(bin, L.skinIndex, n * 4), sw: new Uint8Array(bin, L.skinWeight, n * 4),
+          si38: L.skinIndex38 != null ? new Uint8Array(bin, L.skinIndex38, n * 4) : null, sw38: L.skinWeight38 != null ? new Uint8Array(bin, L.skinWeight38, n * 4) : null, // [rig38]
           index: L.indexType === 'u16' ? new Uint16Array(bin, L.index, L.indexCount) : new Uint32Array(bin, L.index, L.indexCount),
         };
       }));
@@ -110,7 +111,7 @@ function layerMaterial(T, L) {
 }
 
 // build the outfit's skinned meshes for one hero; `k` scales from body units to game units
-export function buildOutfit(T, outfit, k, skeleton, bindMatrix, parent) {
+export function buildOutfit(T, outfit, k, skeleton, bindMatrix, parent, opt) {
   const meshes = [], mats = [];
   for (const L of outfit.layers) {
     const g = new T.BufferGeometry(), n = L.pos.length / 3, p = new Float32Array(n * 3);
@@ -118,8 +119,13 @@ export function buildOutfit(T, outfit, k, skeleton, bindMatrix, parent) {
     g.setAttribute('position', new T.BufferAttribute(p, 3));
     g.setAttribute('normal', new T.BufferAttribute(L.nrm, 3, L.nrm instanceof Int8Array));
     g.setAttribute('uv', new T.BufferAttribute(L.uv, 2));
-    g.setAttribute('skinIndex', new T.BufferAttribute(L.si, 4));
-    g.setAttribute('skinWeight', new T.BufferAttribute(L.sw, 4, true));
+    if (opt && opt.off38 != null && L.si38) { // [rig38] the 38-bone skin, indices past the original bones
+      const si = new Uint8Array(L.si38.length); for (let i = 0; i < si.length; i++) si[i] = L.si38[i] + opt.off38;
+      g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(L.sw38, 4, true));
+    } else {
+      g.setAttribute('skinIndex', new T.BufferAttribute(L.si, 4));
+      g.setAttribute('skinWeight', new T.BufferAttribute(L.sw, 4, true));
+    }
     g.setIndex(new T.BufferAttribute(L.index, 1));
     const mat = layerMaterial(T, L);
     const sm = new T.SkinnedMesh(g, mat);

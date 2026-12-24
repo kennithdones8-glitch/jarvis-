@@ -60,7 +60,7 @@ def test_the_body_meshes_are_whole_and_credited():
     assert set(meta["variants"]) == {"hero", "brute", "youth", "female"}
 
 
-MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d", "outfits", "clips3d", "gear3d")
+MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d", "outfits", "clips3d", "gear3d", "rig38")
 
 
 def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(dash):

@@ -1606,7 +1606,7 @@ class Dashboard:
             if not f.is_file():
                 raise HttpError(404, "not found")
             return self._send(h, 200, f.read_bytes(), ctype, {"Cache-Control": "max-age=86400"})
-        if m := re.fullmatch(r"/static/modules/(arena-roof|arena-forge|arena-neon|city-kit|pipeline|vfx3d|anim3d|outfits|clips3d|gear3d)\.js", url.path):
+        if m := re.fullmatch(r"/static/modules/(arena-roof|arena-forge|arena-neon|city-kit|pipeline|vfx3d|anim3d|outfits|clips3d|gear3d|rig38)\.js", url.path):
             # Paragon Clash 3D modules (arenas, lighting pipeline, combat effects, motion), imported by paragon3d.js
             return self._send(h, 200, (STATIC / "modules" / f"{m.group(1)}.js").read_bytes(), "text/javascript; charset=utf-8")
         if url.path in ("/static/bodies.json", "/static/bodies.bin"):  # Paragon Clash hero meshes (MakeHuman CC0)

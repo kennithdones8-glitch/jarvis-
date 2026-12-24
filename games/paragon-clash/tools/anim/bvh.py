@@ -87,6 +87,7 @@ class CMUSrc:
         r = self.rest; self.leg = np.linalg.norm(r['hpR'] - r['knR']) + np.linalg.norm(r['knR'] - r['anR'])
 
     def frames(self, clip, fps=30, mirror=False):
+        clip, _, aim = clip.partition('#')  # optional '#<joint key>@<seconds>': face along shoulder/hip -> that joint at that time
         fn, _, rng = clip.partition('@'); b = self._bvh(fn)
         if self.rest is None: self._rest(b)
         t0, t1 = (0, (b.n - 1) * b.dt) if not rng else map(float, rng.split('-'))
@@ -96,6 +97,11 @@ class CMUSrc:
         # facing: hips' right vector at the segment start -> game +z; then centre the start under the origin
         h, hr, hl = b.idx['Hips'], b.idx['RightUpLeg'], b.idx['LeftUpLeg']
         rv = P[0, hr] - P[0, hl]; rv[1] = 0; rv /= np.linalg.norm(rv)
+        if aim:
+            key, ta = aim.split('@'); fa = int(round((float(ta) - t0) * fps)); fa = min(max(fa, 0), len(t) - 1)
+            base = {'wr': 'sh', 'el': 'sh', 'kn': 'hp', 'an': 'hp', 'to': 'hp'}[key[:2]] + key[-1]
+            d = P[fa, b.idx[self.m[key]]] - P[fa, b.idx[self.m[base]]]; d[1] = 0; d /= np.linalg.norm(d)
+            rv = np.array([-d[2], 0, d[0]])  # the right vector of a body facing d
         yaw = np.arctan2(rv[0], rv[2])  # rotate about y so rv -> +z
         c, s = np.cos(-yaw), np.sin(-yaw); Y = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
         if np.linalg.norm(Y @ rv - np.array([0, 0, 1])) > 1e-3: Y = Y.T

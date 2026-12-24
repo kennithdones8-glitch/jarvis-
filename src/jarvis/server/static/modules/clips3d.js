@@ -200,7 +200,7 @@ function choose(hero, f, cs) {
       return { key: 'air', clip: 'air', t: cs.jumpT * 0.5, fade: 8 };
     }
     case 'attack': {
-      const m = f.move, nm = m && ATK[m.k];
+      const m = f.move, base = m && ATK[m.k], nm = base && C[base + '@' + hero.id] ? base + '@' + hero.id : base; // per-hero style variant
       if (!nm || !C[nm]) return null;
       const c = C[nm];
       return { key: 'atk' + cs.moveN, clip: nm, t: warp(m, f.mf, c), fade: 2, limb: c.limb, w: ikWeight(m, f.mf) };

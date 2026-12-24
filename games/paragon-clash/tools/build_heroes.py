@@ -311,6 +311,13 @@ def bake_surface(hid, spec, layers, body_pos, body_tris):
             Cm = np.ones((S, S, 3), np.float32) * c * (1 - 0.3 * cav - 0.18 * (1 - AO))[..., None]
             Cm += (0.22 * wear)[..., None] * (1 - Cm) * 0.6
             m['map'] = save_webp(Image.fromarray((np.clip(Cm, 0, 1) * 255).astype(np.uint8)), f"{hid}-{L['slot']}-c", 88); m['color'] = '#ffffff'
+        if armour and not m.get('normalMap') and m.get('map'):  # raised trim piping and soft panel bevels as a normal map
+            lum = np.asarray(Image.open(f"{OUT}/{m['map']}").convert('L').resize((S, S), Image.BILINEAR), np.float32) / 255
+            Ht = blur(lum, S / 1024 * 1.6) * 0.012 + blur(CU, 2.0) * 0.004
+            k = 30.0 * S / 1024
+            gx, gy = np.gradient(Ht, axis=1) * k * S / 64, -np.gradient(Ht, axis=0) * k * S / 64
+            nn = np.dstack([-gx, -gy, np.ones_like(gx)]); nn /= np.linalg.norm(nn, axis=2, keepdims=True)
+            m['normalMap'] = save_webp(Image.fromarray(((nn * 0.5 + 0.5) * 255).astype(np.uint8)), f"{hid}-{L['slot']}-n", 90); m['normalScale'] = 1.0
         print('    surface', L['slot'], 'ao mean %.2f' % AO.mean(), 'wear %.3f' % wear.mean(), 'cav %.3f' % cav.mean())
 
 
