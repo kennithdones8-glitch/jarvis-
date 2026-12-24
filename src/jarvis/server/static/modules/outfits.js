@@ -13,8 +13,8 @@ export function addRim(T, mat) {
     Object.assign(sh.uniforms, RIM);
     sh.fragmentShader = 'uniform vec3 uRimA, uRimB; uniform float uRimK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { vec3 nW = normalize((vec4(normal, 0.) * viewMatrix).xyz); float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
-        float fr = pow(1. - nv, 3.2) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, nW.y));
-        totalEmissiveRadiance += mix(uRimA, uRimB, smoothstep(-0.35, 0.35, nW.x)) * fr * uRimK; }`);
+        float fr = pow(1. - nv, 4.0) * (0.5 + 0.5 * smoothstep(-0.3, 0.6, nW.y)) * mix(0.15, 1.0, 1. - roughnessFactor); // glossy surfaces catch more of it
+        totalEmissiveRadiance += mix(uRimA, uRimB, smoothstep(-0.35, 0.35, nW.x)) * fr * uRimK * 0.45; }`);
   };
   const pk = mat.customProgramCacheKey && mat.customProgramCacheKey !== T.Material.prototype.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
   mat.customProgramCacheKey = () => (pk ? pk() : '') + '|pcRim';
@@ -89,8 +89,16 @@ function layerMaterial(T, L) {
     sheen: m.sheen || 0, sheenRoughness: 0.6, clearcoat: m.clearcoat || 0, clearcoatRoughness: 0.35, envMapIntensity: 1,
   });
   if (mx.roughnessMap && m.rough != null) mat.roughness = Math.min(1, m.rough / 0.6); // scales the map around the spec's value
+  if (mx.roughnessMap && m.ao != null) { mat.aoMap = mx.roughnessMap; mat.aoMapIntensity = m.ao; } // baked occlusion lives in the packed map's R channel
+  if (m.ormAbs) { mat.roughness = 1; mat.metalness = 1; } // the packed map holds absolute values (baked wear and grime)
   if (mat.normalMap) mat.normalScale.set(m.normalScale ?? 1, m.normalScale ?? 1);
   if (m.emissive) { mat.emissive = new T.Color(m.emissive); mat.emissiveIntensity = m.emissiveIntensity ?? 1; if (mx.emissiveMap) mat.emissiveMap = mx.emissiveMap; else if (m.emissiveMap === true && mx.map) mat.emissiveMap = mx.map; }
+  if (L.slot === 'suit' && m.clearcoat) { mat.metalnessMap = null; mat.metalness = 0; }
+  if (/^(armor|chest)$/.test(L.slot)) { mat.clearcoat = Math.min(mat.clearcoat, 0.35); mat.clearcoatRoughness = 0.45; mat.metalness = Math.min(mat.metalness, m.ormAbs ? 1 : 0.7); } // vinyl (Flailo): glossy dielectric, never metal
+  if (/^(armor|chest)$/.test(L.slot) && !m.ormAbs) { // armour plates: satin, never mirror chrome (roughness floor); detail comes from the baked maps
+    mat.roughness = Math.max(mat.roughness, mx.roughnessMap ? 0.75 : 0.45); mat.metalness = Math.min(mat.metalness, 0.7); mat.clearcoat = Math.min(mat.clearcoat, 0.35); mat.clearcoatRoughness = 0.45;
+  }
+  if (/^(gloves|boots)$/.test(L.slot) && !m.ormAbs) { mat.roughness = Math.max(mat.roughness, 0.5); mat.metalness = Math.min(mat.metalness, 0.05); mat.sheen = 0.2; mat.sheenRoughness = 0.6; } // leather / rubber
   if (L.slot === 'suit' && !m.clearcoat) { // fabric: never metallic, soft cloth sheen at grazing angles, no wet-plastic highlight
     mat.metalnessMap = null; mat.metalness = 0.04;
     mat.roughness = Math.max(mat.roughness, mx.roughnessMap ? 1.15 : 0.7);

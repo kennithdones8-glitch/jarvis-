@@ -130,6 +130,8 @@ export function createCity(ctx, mode = 'night') {
   const { T, R, col } = ctx;
   // 'night' (NEON HARBOR) and 'dusk' (HARBOR ROOFTOP storm) share the lit-city look; 'day' is kept as an option
   const night = mode !== 'day', dusk = mode === 'dusk';
+  // layouts: 'night' = NEON HARBOR street level by the docks; 'dusk'/'day' = HARBOR ROOFTOP up high
+  const street = mode === 'night', roof = !street;
   const group = new T.Group(); group.name = 'city-' + mode; group.visible = false;
   const owned = { geo: [], mat: [], tex: [], rt: [] };
   const pending = [];
@@ -183,6 +185,8 @@ export function createCity(ctx, mode = 'night') {
   pbr('yellow', 'paint', 1.6 * U, { color: '#ffd24a', rough: 1, metal: 1 });                                // safety-painted steel
   pbr('corr', 'corrugated', 1.2 * U, { color: night ? '#8c9098' : '#c4c6c8', metal: 1, env: 1.1 });
   pbr('shutter', 'shutter', 1.4 * U, { color: night ? '#7a8088' : '#aab0b6', metal: 1 });
+  pbr('corrR', 'corrugated', 1.2 * U, { color: '#9a4a38', metal: 0.6, env: 0.9 });   // shipping containers
+  pbr('corrB', 'corrugated', 1.2 * U, { color: '#3d6488', metal: 0.6, env: 0.9 });
   pbr('tread', 'tread', 0.5 * U, { color: night ? '#8a8a8a' : '#a8a8a8', metal: 1, env: 1.2 });
   // the painted steel scan is green: neutralise it towards grey for railings/pipes
   for (const k of ['paint', 'yellow']) mats[k].onBeforeCompile = (sh) => {
@@ -366,6 +370,7 @@ export function createCity(ctx, mode = 'night') {
       for (let k = 1; k < 5; k++) B.steel.cyl([x, y + leg + 8 + h * k / 5 - 2, z], [x, y + leg + 8 + h * k / 5 + 2, z], r + 1.5, 20, false);
       B.steel.cyl([x, y + leg + 8 + h, z], [x, y + leg + 8 + h + r * 0.55, z], r + 4, 20, true, 6);
       B.steel.cyl([x, y + leg + 8 + h + r * 0.55, z], [x, y + leg + 8 + h + r * 0.55 + 10, z], 6, 8, true);
+      return [x, y + leg + 8 + h + r * 0.55 + 18, z];
     } else if (kind === 'hut') {
       const w = rr(140, 220), d = rr(120, 180), h = rr(170, 230);
       B.concrete.box(x, y + h / 2, z, w, h, d, 2, '-y');
@@ -383,6 +388,7 @@ export function createCity(ctx, mode = 'night') {
 
   // ---------------------------------------------------------------- the stage: OUR rooftop (shared layout)
   const FLOOR = { x0: -1700, x1: 3700, z0: -655, z1: 820 };
+  if (roof) {
   // parapet + coping + railing along the back
   B.concrete.box(1000, 52, -690, FLOOR.x1 - FLOOR.x0, 104, 70, 3, '-y');
   B.trim.box(1000, 112, -690, FLOOR.x1 - FLOOR.x0, 16, 86, 3);
@@ -404,9 +410,10 @@ export function createCity(ctx, mode = 'night') {
   // scupper boxes in the parapet + downspout heads
   for (const x of [420, 1580]) { B.steel.box(x, 22, -650, 46, 26, 14, 2); B.steel.box(x, 22, -645, 34, 16, 6, 1); }
 
+  }
   // the floor (one big slab) with its wet/reflective shader
-  const floorS = 3.0 * U;
-  const floorT = { d: tx('floor_d', true), n: tx('floor_n'), orm: tx('floor_orm') };
+  const floorS = roof ? 2.6 * U : 3.0 * U, fset = roof ? 'concrete' : 'floor';
+  const floorT = { d: tx(fset + '_d', true), n: tx(fset + '_n'), orm: tx(fset + '_orm') };
   // wetness / grime / markings mask painted once (canvas), sampled in world space
   const decal = ctx.canvasTex(2048, 1024, (c, w, h) => {
     // R: puddles  G: paint (markings)  B: grime/darkening  A: scratches
@@ -421,6 +428,7 @@ export function createCity(ctx, mode = 'night') {
     for (let i = 0; i < 110; i++) { c.fillStyle = `rgba(${(rr(150, 255)) | 0},0,0,1)`; c.beginPath(); c.ellipse(rr(0, w), rr(Z(-640), Z(700)), rr(30, 150), rr(10, 40), rr(-0.2, 0.2), 0, 7); c.fill(); }
     for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(${(rr(60, 160)) | 0},0,0,1)`; c.beginPath(); c.ellipse(rr(0, w), rr(0, h), rr(6, 30), rr(3, 14), rr(0, 3), 0, 7); c.fill(); }
     c.filter = 'none';
+    if (roof) {
     // painted markings (green channel): walkway line, hatched keep-clear zones, arrows, a stencil code
     c.fillStyle = 'rgba(0,255,0,1)';
     c.fillRect(X(-1600), Z(-505), X(3600) - X(-1600), 7); c.fillRect(X(-1600), Z(-485), X(3600) - X(-1600), 3);
@@ -431,6 +439,20 @@ export function createCity(ctx, mode = 'night') {
     for (const x of [600, 1400]) { c.save(); c.translate(X(x), Z(-545)); c.beginPath(); c.moveTo(-30, 0); c.lineTo(20, 0); c.lineTo(20, -10); c.lineTo(42, 6); c.lineTo(20, 22); c.lineTo(20, 12); c.lineTo(-30, 12); c.fill(); c.restore(); }
     // big faded landing circle out in front (only partly visible)
     c.lineWidth = 9; c.strokeStyle = 'rgba(0,200,0,1)'; c.beginPath(); c.ellipse(X(1000), Z(380), X(1000) - X(560), Z(380) - Z(-20), 0, 0, 7); c.stroke();
+      // membrane roll seams: dark lap lines across the roof plus a few patch repairs
+      c.fillStyle = 'rgba(0,0,150,1)'; for (let x = -1700; x < 3700; x += 105) c.fillRect(X(x), 0, 3, h);
+      for (let i = 0; i < 26; i++) { c.fillStyle = 'rgba(0,0,110,1)'; c.fillRect(rr(0, w), rr(0, h), rr(30, 120), rr(20, 70)); }
+      c.fillStyle = 'rgba(0,255,0,1)';
+    } else {
+    // painted markings (green channel): kerb-side double line, a hatched loading bay, a stencil
+    c.fillStyle = 'rgba(0,255,0,1)';
+    c.fillRect(X(-1600), Z(-352), X(3600) - X(-1600), 6); c.fillRect(X(-1600), Z(-338), X(3600) - X(-1600), 6);
+    const hatchS = (x0, x1, z0, z1) => { c.save(); c.beginPath(); c.rect(X(x0), Z(z0), X(x1) - X(x0), Z(z1) - Z(z0)); c.clip(); for (let x = X(x0) - 200; x < X(x1) + 200; x += 26) { c.beginPath(); c.moveTo(x, Z(z1)); c.lineTo(x + 60, Z(z0)); c.lineTo(x + 70, Z(z0)); c.lineTo(x + 10, Z(z1)); c.fill(); } c.restore(); c.strokeStyle = 'rgba(0,255,0,1)'; c.lineWidth = 4; c.strokeRect(X(x0), Z(z0), X(x1) - X(x0), Z(z1) - Z(z0)); };
+    hatchS(1760, 2700, -330, -200);
+    c.font = '700 34px Impact, sans-serif'; c.textAlign = 'center';
+    c.save(); c.translate(X(2230), Z(-160)); c.scale(1.6, 0.9); c.fillText('PIER 7  NO PARKING', 0, 0); c.restore();
+    for (let x = 300; x < 1700; x += 180) c.fillRect(X(x), Z(180), X(x + 90) - X(x), 5);   // dashed lane line out front
+    }
     // wear the paint away (scratches + scuffs eat green)
     c.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < 16000; i++) { c.fillStyle = `rgba(0,0,0,${rr(0.2, 0.9)})`; c.fillRect(rr(0, w), rr(0, h), rr(2, 18), rr(1, 5)); }
@@ -444,7 +466,7 @@ export function createCity(ctx, mode = 'night') {
     uWet: { value: dusk ? 0.95 : night ? 0.85 : 0.8 }, uReflK: { value: night ? 1.0 : 1.0 }, uPaint: { value: lin(night ? '#a08638' : '#a89040') },
     uBox: { value: new T.Vector4(FLOOR.x0, FLOOR.z0, FLOOR.x1 - FLOOR.x0, FLOOR.z1 - FLOOR.z0) }, uRes: { value: new T.Vector2(1024, 512) },
   };
-  const floorM = new T.MeshStandardMaterial({ name: 'city-floor', map: floorT.d, normalMap: floorT.n, roughnessMap: floorT.orm, aoMap: floorT.orm, metalness: 0, roughness: 1, color: lin(night ? '#8a8d94' : '#b0b0ae'), envMapIntensity: night ? 0.35 : 0.5 });
+  const floorM = new T.MeshStandardMaterial({ name: 'city-floor', map: floorT.d, normalMap: floorT.n, roughnessMap: floorT.orm, aoMap: floorT.orm, metalness: 0, roughness: 1, color: lin(roof && night ? '#3c4046' : night ? '#8a8d94' : '#b0b0ae'), envMapIntensity: night ? 0.35 : 0.5 });
   floorM.normalScale.set(1.2, 1.2);
   floorM.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, floorU);
@@ -527,26 +549,90 @@ export function createCity(ctx, mode = 'night') {
   }
 
   // ---------------------------------------------------------------- neighbouring buildings (the "set")
-  // left: old brick block with fire escape, side face visible
-  const bLeft = building({ x0: -1500, x1: 140, z: -1180, d: 900, top: 820, style: 'brick', wall: 'brick', bay: 150, winW: 0.48, winH: 0.58, course: 3, sides: ['right'], ac: true, lit: 0.9 });
-  // right: modern block (dark tile, ribbon windows) rising into the frame
-  const bRight = building({ x0: 1880, x1: 3100, z: -1320, d: 1000, top: 1700, style: 'modern', wall: 'facade', bay: 160, winH: 0.58, sides: ['left'], lit: 1.1 });
-  // centre: lower buildings so the harbour skyline opens up behind the fight
-  const bC1 = building({ x0: 180, x1: 980, z: -2050, d: 700, top: -60, style: 'brick', wall: 'facade2', bay: 140, winW: 0.5, course: 2, sides: ['right'], lit: 0.7 });
-  const bC2 = building({ x0: 1080, x1: 1820, z: -2350, d: 800, top: 120, style: 'brick', wall: 'brick', bay: 150, course: 3, sides: ['left'], lit: 0.7 });
-  const bC3 = building({ x0: 620, x1: 1400, z: -3300, d: 900, top: 520, style: 'modern', wall: 'facade', bay: 150, lit: 0.8 });
-  const bC4 = building({ x0: -700, x1: 300, z: -2900, d: 900, top: 1150, style: 'modern', wall: 'facade2', bay: 170, sides: ['right'], lit: 0.8 });
-  const bC5 = building({ x0: 2000, x1: 2900, z: -3000, d: 900, top: 2100, style: 'tower', wall: 'facade', bay: 120, lit: 0.9 });
-  const bC6 = building({ x0: 1480, x1: 2100, z: -3900, d: 700, top: 900, style: 'brick', wall: 'facade2', bay: 140, course: 2, lit: 0.7 });
-  const bC7 = building({ x0: -1600, x1: -760, z: -3600, d: 800, top: 1500, style: 'tower', wall: 'facade', bay: 110, lit: 0.8 });
-  roofClutter(420, bC1.roofY, -2300, 'tank'); roofClutter(780, bC1.roofY, -2250, 'boxes'); roofClutter(300, bC1.roofY, -2500, 'hut');
-  roofClutter(1600, bC2.roofY, -2600, 'tank'); roofClutter(1250, bC2.roofY, -2550, 'hut'); roofClutter(1450, bC2.roofY, -2450, 'boxes');
-  roofClutter(900, bC3.roofY, -3500, 'antenna'); roofClutter(1150, bC3.roofY, -3550, 'boxes');
-  roofClutter(1700, bC6.roofY, -4100, 'tank'); roofClutter(-400, bC4.roofY, -3200, 'boxes'); roofClutter(-600, bLeft.roofY, -1500, 'tank');
-  roofClutter(2500, bC5.roofY + 120, -3300, 'antenna');
-  // fire-escape anchor points on the left block's right side face (x = 140)
-  const fireEscape = { x: 140, z: -1180 - 450, y0: -2400, fh: 300, floors: bLeft.floors };
+  let bLeft = null, bRight = null, tankTop = null;
+  const rl = roof ? 1.45 : 1;   // rooftop: the city is further off and lower (we are up high)
+  const bc = (o) => building(Object.assign({}, o, { z: o.z * rl, top: roof ? Math.min(o.top * 0.35 - 380, 260) : o.top }));
+  if (roof) {
+    // low neighbours at the edges only, so the storm horizon stays open behind the fight
+    bLeft = building({ x0: -1900, x1: -420, z: -1700, d: 900, top: 160, style: 'brick', wall: 'brick', bay: 150, winW: 0.48, winH: 0.58, course: 3, sides: ['right'], ac: true, lit: 0.7 });
+    bRight = building({ x0: 2600, x1: 3700, z: -1900, d: 1000, top: 360, style: 'modern', wall: 'facade', bay: 160, winH: 0.58, sides: ['left'], lit: 0.8 });
+    // the next roof over, just below ours, carries a water tank: a silhouette against the storm behind the fighters
+    const bN = building({ x0: 640, x1: 1560, z: -1500, d: 700, top: -170, style: 'brick', wall: 'facade2', bay: 140, winW: 0.5, course: 2, lit: 0.5 });
+    tankTop = roofClutter(1240, bN.roofY, -1700, 'tank'); roofClutter(900, bN.roofY, -1650, 'hut'); roofClutter(1450, bN.roofY, -1600, 'boxes');
+  } else {
+    bLeft = { roofY: 0, floors: 0 };
+  }
+  // the harbour city across the water
+  const bC1 = bc({ x0: 180, x1: 980, z: -2050, d: 700, top: -60, style: 'brick', wall: 'facade2', bay: 140, winW: 0.5, course: 2, sides: ['right'], lit: 0.7 });
+  const bC2 = bc({ x0: 1080, x1: 1820, z: -2350, d: 800, top: 120, style: 'brick', wall: 'brick', bay: 150, course: 3, sides: ['left'], lit: 0.7 });
+  const bC3 = bc({ x0: 620, x1: 1400, z: -3300, d: 900, top: 520, style: 'modern', wall: 'facade', bay: 150, lit: 0.8 });
+  const bC4 = bc({ x0: -700, x1: 300, z: -2900, d: 900, top: 1150, style: 'modern', wall: 'facade2', bay: 170, sides: ['right'], lit: 0.8 });
+  const bC5 = bc({ x0: 2000, x1: 2900, z: -3000, d: 900, top: 2100, style: 'tower', wall: 'facade', bay: 120, lit: 0.9 });
+  const bC6 = bc({ x0: 1480, x1: 2100, z: -3900, d: 700, top: 900, style: 'brick', wall: 'facade2', bay: 140, course: 2, lit: 0.7 });
+  const bC7 = bc({ x0: -1600, x1: -760, z: -3600, d: 800, top: 1500, style: 'tower', wall: 'facade', bay: 110, lit: 0.8 });
+  const zz = (z) => z * rl;
+  roofClutter(420, bC1.roofY, zz(-2300), 'tank'); roofClutter(780, bC1.roofY, zz(-2250), 'boxes'); roofClutter(300, bC1.roofY, zz(-2500), 'hut');
+  roofClutter(1600, bC2.roofY, zz(-2600), 'tank'); roofClutter(1250, bC2.roofY, zz(-2550), 'hut'); roofClutter(1450, bC2.roofY, zz(-2450), 'boxes');
+  roofClutter(900, bC3.roofY, zz(-3500), 'antenna'); roofClutter(1150, bC3.roofY, zz(-3550), 'boxes');
+  roofClutter(1700, bC6.roofY, zz(-4100), 'tank'); roofClutter(-400, bC4.roofY, zz(-3200), 'boxes');
+  roofClutter(2500, bC5.roofY + 120, zz(-3300), 'antenna');
+  if (roof) roofClutter(-1100, bLeft.roofY, -2000, 'tank');
 
+  // ---------------------------------------------------------------- NEON HARBOR street: shop row, alley, quay, containers, water
+  const shopSigns = [];
+  if (street) {
+    const zf = -560;
+    // shop row (upper floors from the generator; ground floor shopfronts built here); a dark alley splits it behind the fight
+    const rowL = building({ x0: -1500, x1: 860, z: zf, d: 700, top: 1350, base: 320, style: 'brick', wall: 'brick', bay: 150, winW: 0.48, winH: 0.58, course: 3, sides: ['right'], ac: true, lit: 0.9 });
+    const rowR = building({ x0: 1140, x1: 1700, z: zf, d: 700, top: 1050, base: 320, style: 'modern', wall: 'facade', bay: 140, winH: 0.58, sides: ['left', 'right'], lit: 1.0 });
+    building({ x0: 760, x1: 1240, z: -1250, d: 400, top: 1200, base: 300, style: 'brick', wall: 'facade2', bay: 120, winW: 0.45, course: 2, lit: 0.3 });   // alley back wall
+    B.facade2.box(1000, 150, -1255, 480, 300, 10, 0, '-y');
+    bLeft = rowL; bRight = rowR;
+    // ground floor: piers, fascia, shop glass (lit rooms) or roller shutters
+    const shop = (x0, x1, kind) => {
+      const w = x1 - x0, cx = (x0 + x1) / 2;
+      B.concrete.box(x0 + 12, 160, zf + 6, 24, 320, 24, 2, '-y'); B.concrete.box(x1 - 12, 160, zf + 6, 24, 320, 24, 2, '-y');
+      B.trim.box(cx, 300, zf + 8, w, 40, 26, 2);                                      // fascia band (signs mount here)
+      B.trim.box(cx, 8, zf + 2, w - 24, 16, 14, 1, '-y');                              // stall riser
+      if (kind === 'glass') {
+        B.glass.W = [winSeed++ * 0.6180339 % 997 + 1, 1.6, 0, 0]; B.glass.Wuv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+        B.glass.quad([x0 + 24, 16, zf - 14], [x1 - 24, 16, zf - 14], [x1 - 24, 280, zf - 14], [x0 + 24, 280, zf - 14], [0, 0, 1]); B.glass.Wuv = null;
+        for (let x = x0 + 24 + (w - 48) / 3; x < x1 - 30; x += (w - 48) / 3) B.steel.box(x, 148, zf - 12, 4, 264, 4, 0, '-z');
+        B.steel.box(cx, 210, zf - 12, w - 48, 4, 4, 0, '-z');
+      } else {
+        B.shutter.box(cx, 140, zf - 8, w - 48, 264, 4, 0, '-z');
+        B.steel.box(cx, 276, zf - 4, w - 40, 14, 14, 2);                                // shutter box
+      }
+    };
+    let k = 0; for (let x = -1500; x + 280 <= 860; x += 290) shop(x, x + 290, (k++ % 3 === 1) ? 'shut' : 'glass');
+    shop(1140, 1420, 'shut'); shop(1420, 1700, 'glass');
+    // alley: wet walls are the generator's side faces; add a dumpster, pipes and a hanging lamp deep inside
+    B.paint.box(1000, 60, -1050, 220, 120, 110, 3, '-y'); B.steel.box(1000, 124, -1050, 230, 8, 120, 2);
+    B.paint.cyl([870, 0, -900], [870, 900, -900], 6, 8, false); B.paint.cyl([1128, 0, -800], [1128, 1000, -800], 5, 8, false);
+    shopSigns.push([1000, 280, -1180]);
+    // sidewalk kerb in front of the shops
+    B.concrete.box(100, 7, -470, 3800, 14, 180, 0, '-y'); B.trim.box(100, 7, -378, 3800, 14, 8, 2, '-y');
+    // the quay to the right: concrete edge, bollards, a fender line, then black water
+    B.concrete.box(2700, -30, -560, 2000, 60, 200, 2);
+    for (const x of [1850, 2250, 2650, 3050]) { B.steel.cyl([x, 0, -520], [x, 40, -520], 16, 12, true, 4); B.steel.cyl([x, 40, -520], [x, 50, -520], 22, 12, true, 3); }
+    for (let x = 1800; x < 3700; x += 120) B.paint.box(x, -40, -662, 40, 50, 14, 4);
+    // shipping containers stacked on the quay (20 ft: 580 x 246 x 232)
+    const box = (mat, x, y, z, ry = 0) => {
+      const L = 580, H = 246, W = 232, m = new T.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+      for (const b of [B[mat], B.steel]) b.setM(m);
+      B[mat].box(0, H / 2, 0, L - 12, H - 12, W - 12, 0);
+      for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) B.steel.box(px * (L / 2 - 8), H / 2, pz * (W / 2 - 8), 16, H, 16, 1.5);
+      B.steel.box(0, 6, 0, L, 12, W, 1); B.steel.box(0, H - 6, 0, L, 12, W, 1);
+      for (const dz of [-W / 4, W / 4]) for (const dy of [0.25, 0.75]) B.steel.cyl([L / 2 - 4, H * dy - 60, dz], [L / 2 - 4, H * dy + 60, dz], 2.2, 5, false);   // door locking bars
+      for (const b of [B[mat], B.steel]) b.reset();
+    };
+    box('corrR', 2080, 0, -540, 0); box('corrB', 2700, 0, -560, 0); box('corr', 2380, 246, -545, 0.03);
+    box('yellow', 3200, 0, -520, 0.1);
+    // black harbour water beyond the quay (glossy: picks up the neon in the probe)
+    const wG = new T.PlaneGeometry(12000, 9000); wG.rotateX(-Math.PI / 2); wG.translate(2000, -70, -662 - 4500); owned.geo.push(wG);
+    const wM = new T.MeshStandardMaterial({ name: 'city-water', color: lin('#06080c'), roughness: 0.12, metalness: 0.0, envMapIntensity: 1.6 }); owned.mat.push(wM);
+    const water = new T.Mesh(wG, wM); water.name = 'city-water'; water.renderOrder = 3; group.add(water); reflHide.push(water);
+  }
   const craneLamps = [];
   // ---------------------------------------------------------------- the harbour: container cranes on the waterfront + overhead cables
   for (const [x, z, ry] of [[600, -7200, 0.25], [1900, -7800, -0.15], [3300, -7400, 0.1]]) {
@@ -565,8 +651,7 @@ export function createCity(ctx, mode = 'night') {
   }
   // sagging power/data cables across the gap (thin catenaries)
   const cable = (a, bp, sag, r = 1.4) => { const pts = []; for (let k = 0; k <= 14; k++) { const t = k / 14; pts.push([a[0] + (bp[0] - a[0]) * t, a[1] + (bp[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + (bp[2] - a[2]) * t]); } B.steel.pipe(pts, r, 4); };
-  cable([140, 690, -1190], [1080, 300, -2360], 120); cable([140, 640, -1200], [1300, 280, -2360], 140, 1.2);
-  cable([1880, 900, -1330], [1500, 260, -2360], 90, 1.2);
+  if (roof) { cable([2500, 600, -1900], [1560, 60, -1520], 60, 1.2); cable([-420, 200, -1700], [640, 40, -1500], 50, 1.2); }
 
   // ---------------------------------------------------------------- far city: instanced towers with a window shader
   const BOXG = new T.BoxGeometry(1, 1, 1); owned.geo.push(BOXG);
@@ -627,6 +712,7 @@ export function createCity(ctx, mode = 'night') {
     }
     for (const [x, z, w, top] of [[-4200, -9000, 1100, 4600], [5600, -10000, 1300, 3900], [-1800, -12500, 900, 3300], [7800, -7000, 1000, 3000], [3400, -15000, 900, 2600], [1200, -8200, 700, 2700]]) list.push({ x, z, w, d: w, top, base: -6000, style: 2, lit: 0.5 });
     const m = new T.InstancedMesh(BOXG, farM, list.length), info = new Float32Array(list.length * 4), mm = new T.Matrix4();
+    if (roof) list.forEach(b => { b.top = Math.min(b.top * 0.3 - 500, 450); b.z *= 1.3; });
     list.forEach((b, i) => { mm.makeScale(b.w, b.top - b.base, b.d); mm.setPosition(b.x, (b.top + b.base) / 2, b.z); m.setMatrixAt(i, mm); info.set([rnd() * 50 + 1, b.lit, b.style, b.top], i * 4); });
     const g = BOXG.clone(); g.setAttribute('aInfo', new T.InstancedBufferAttribute(info, 4)); m.geometry = g; owned.geo.push(g);
     m.frustumCulled = false; m.name = 'city-far'; m.renderOrder = 6; group.add(m); reflHide.push(m);
@@ -666,6 +752,7 @@ export function createCity(ctx, mode = 'night') {
 
   // ---------------------------------------------------------------- OUR rooftop: structures and equipment (both stages)
   // stair bulkhead (left), HVAC deck + water tower (right), duct run, lamp posts, drains, barrels
+  if (roof) {
   {
     const hx0 = -420, hx1 = 250, hz0 = -655, hz1 = -350, hh = 330, hcx = (hx0 + hx1) / 2, hcz = (hz0 + hz1) / 2;
     B.concrete.box(hcx, hh / 2, hcz, hx1 - hx0, hh, hz1 - hz0, 3, '-y');
@@ -747,9 +834,10 @@ export function createCity(ctx, mode = 'night') {
     place('airduct', 'modular_airduct_circular_fan', [{ x: -400, y, z, ry: -Math.PI / 2, s }]);
     for (let x = -360; x < 230; x += 130) B.steel.box(x, 330 + 14 + 8, z, 16, 16, 50, 1);
   }
+  }
   // lamp posts (heads glow at night)
   const lampHeads = [];
-  for (const [x, z] of [[540, -610], [1500, -610]]) {
+  for (const [x, z] of street ? [[340, -420], [1640, -420], [2250, -420]] : [[540, -610], [1500, -610]]) {
     B.paint.cyl([x, 0, z], [x, 380, z], 5.5, 10, false, 4);
     B.paint.box(x, 6, z, 30, 12, 30, 2);
     B.paint.cyl([x, 380, z], [x + 70, 404, z + 30], 3, 6, false);
@@ -757,26 +845,13 @@ export function createCity(ctx, mode = 'night') {
     lampHeads.push([x + 78, 396, z + 34]);
   }
   // floor drains (square grates)
-  for (const [x, z] of [[700, -420], [1330, -420]]) {
+  for (const [x, z] of street ? [[700, -330], [1330, -330]] : [[700, -420], [1330, -420]]) {
     B.steel.box(x, 1, z, 64, 2, 64, 1, '-y');
     for (let k = -3; k <= 3; k++) B.steel.box(x + k * 8, 2.2, z, 3, 1.6, 54, 0.4, '-y');
     B.steel.box(x, 2.5, z - 28, 60, 1.5, 4, 0.4, '-y'); B.steel.box(x, 2.5, z + 28, 60, 1.5, 4, 0.4, '-y');
   }
-  place('manhole', null, [{ x: 1010, y: -0.5, z: -470, s: 1.2 }]);
-  // fire escape on the left block's street face (seen above the bulkhead)
-  {
-    const fe = fireEscape, s = 300 / (4.0 * U), plats = [], stairs = [], rails = [], zf = -1180;
-    for (const fx of [-250]) for (let f = 1; f <= fe.floors; f++) {
-      const y = fe.y0 + f * fe.fh - 2; if (y < -700) continue;
-      plats.push({ x: fx, y: y - 0.07 * U * s, z: zf + 0.51 * U * s, ry: Math.PI, s });
-      rails.push({ x: fx, y: y + 0.71 * U * s, z: zf + 0.27 * U * s, ry: Math.PI, s });
-      if (f < fe.floors) stairs.push({ x: fx, y: y - 1.6 * U * s + fe.fh, z: zf + 0.23 * U * s, ry: Math.PI, s });
-    }
-    place('fire_escape', 'modular_fire_escape_platform_middle', plats);
-    place('fire_escape', 'modular_fire_escape_railing_middle', rails);
-    place('fire_escape', 'modular_fire_escape_stairs', stairs);
-  }
-
+  place('manhole', null, [{ x: 1010, y: -0.5, z: street ? -160 : -470, s: 1.2 }]);
+  if (street) { place('barrel', null, [{ x: 1760, y: 0, z: -430, ry: 0.4 }, { x: 1830, y: 0, z: -470, ry: 1.3 }]); place('utility_box_01', null, [{ x: 820, y: 14, z: -500, s: 1.0 }]); place('aircon', null, [{ x: -200, y: 335, z: -540, s: 1.2 }, { x: 1300, y: 335, z: -540, s: 1.2 }]); }
   // ---------------------------------------------------------------- signage (geometry shared; lit only at night)
   // one canvas atlas for every sign face -> a single draw call; neon tube outlines per colour
   const SIGNS = [
@@ -794,13 +869,13 @@ export function createCity(ctx, mode = 'night') {
       const [x, y, w, h] = s.rect;
       c.save(); c.beginPath(); c.rect(x + 4, y + 4, w - 8, h - 8); c.clip();
       c.fillStyle = s.bill ? (night ? '#120a18' : '#2a2630') : (night ? '#06060a' : '#26272c'); c.fillRect(x, y, w, h);
-      if (s.bill && !(dusk)) {
+      if (s.bill && street) {
         // billboard art: diagonal energy streaks + slogan
         for (let k = 0; k < 9; k++) { c.fillStyle = k % 2 ? 'rgba(255,90,160,.55)' : 'rgba(80,200,255,.5)'; c.beginPath(); c.moveTo(x + k * 130 - 200, y + h); c.lineTo(x + k * 130 - 80, y + h); c.lineTo(x + k * 130 + 260, y); c.lineTo(x + k * 130 + 140, y); c.fill(); }
         c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(x, y + h * 0.3, w, h * 0.42);
       }
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      const lit = night && (!dusk || s.id === 'hotel' || s.id === 'exit');   // the storm has knocked out most of the signs
+      const lit = night && (street || s.id === 'open' || s.id === 'exit');   // up on the roof the storm has knocked out most signs
       const draw = (txt, cx, cy, size) => {
         c.font = `900 ${size}px Impact, "Arial Black", sans-serif`;
         if (lit) {
@@ -824,13 +899,13 @@ export function createCity(ctx, mode = 'night') {
   // neon tube materials (bright at night, dead grey glass by day)
   const tubeCols = { m: '#ff2f8a', c: '#27e3ff', a: '#ffae3a', g: '#3dff7a', v: '#9b5cff' };
   for (const k in tubeCols) {
-    const m = night ? new T.MeshBasicMaterial({ color: lin(tubeCols[k]).multiplyScalar(dusk && k !== 'm' && k !== 'g' ? 0.18 : 4.5) }) : new T.MeshStandardMaterial({ color: lin(tubeCols[k]).lerp(lin('#9aa0a8'), 0.6), roughness: 0.2, metalness: 0, transparent: false });
+    const m = night ? new T.MeshBasicMaterial({ color: lin(tubeCols[k]).multiplyScalar(roof && k !== 'a' && k !== 'g' ? 0.18 : 4.5) }) : new T.MeshStandardMaterial({ color: lin(tubeCols[k]).lerp(lin('#9aa0a8'), 0.6), roughness: 0.2, metalness: 0, transparent: false });
     m.name = 'city-neon-' + k; owned.mat.push(m); mats['neon_' + k] = m; B['neon_' + k] = new Builder(T, 100);
   }
   const lampM = night ? new T.MeshBasicMaterial({ color: new T.Color(6, 5.2, 4.2) }) : new T.MeshStandardMaterial({ color: lin('#d8dde2'), roughness: 0.15, emissive: lin('#ffffff'), emissiveIntensity: 0.15 });
   lampM.name = 'city-lamp'; owned.mat.push(lampM); mats.lamp = lampM; B.lamp = new Builder(T, 100);
   for (const [x, y, z] of lampHeads) B.lamp.box(x, y - 3, z, 46, 4, 24, 1);
-  for (const v of craneLamps) (night ? B.neon_m : B.lamp).box(v.x, v.y, v.z, 16, 16, 16);
+  if (street) for (const v of craneLamps) B.neon_m.box(v.x, v.y, v.z, 16, 16, 16);
   // a sign: backing cabinet (steel), face (atlas quad), neon tube outline, brackets; m = placement matrix (face local +z)
   const signAt = (id, m, w, h, tube, opts = {}) => {
     const s = SIGNS.find(q => q.id === id), [ax, ay, aw, ah] = s.rect, u0 = ax / 2048, u1 = (ax + aw) / 2048, v0 = 1 - (ay + ah) / 1024, v1 = 1 - ay / 1024;
@@ -845,22 +920,34 @@ export function createCity(ctx, mode = 'night') {
     for (const b of [B.steel, B.signs, B['neon_' + tube], B.paint]) b.reset();
   };
   const at = (x, y, z, ry = 0) => new T.Matrix4().makeRotationY(ry).setPosition(x, y, z);
-  signAt('hotel', at(215, 420, -1330), 92, 380, 'm', { depth: 30 });           // blade sign on the brick block
-  B.steel.box(170, 420 + 150, -1345, 90, 8, 8, 1); B.steel.box(170, 420 - 150, -1345, 90, 8, 8, 1);
-  signAt('ramen', at(2300, 520, -1300), 520, 130, 'c', { depth: 26 });          // on the modern block
-  signAt('bill', at(-250, 640, -2880), 700, 350, 'a', { depth: 30, brackets: 60 }); // billboard high on the far-left block
-  signAt('open', at(1745, 240, -2335), 130, 44, 'a');                          // little shop sign low in the centre
-  signAt('exit', at(40, 300, -347), 70, 34, 'g', { depth: 12, tubeR: 1.4 });   // over the bulkhead door
-  signAt('noodle', at(2560, 260, -1305), 300, 100, 'm');
-  signAt('clash', at(2450, 760, -2985), 340, 112, 'v', { depth: 30 });         // on the right tower, below the HUD band
-  // strip lights tracing the tower edges (night accent)
-  B.neon_c.cyl([2895, -400, -2992], [2895, 2100, -2992], 2, 6, false);
-  B.neon_v.cyl([-1595, 600, -3592], [-1595, 1500, -3592], 3, 6, false);
-  const signLights = { hotel: [215, 420, -1250], ramen: [2300, 520, -1220], exit: [40, 300, -300], lamps: lampHeads };
+  let signLights;
+  if (street) {
+    // big readable neon at fighter height on the shop fascias, mirrored in the wet street
+    const zs = -540;
+    signAt('ramen', at(380, 300, zs), 460, 115, 'c', { depth: 22 });
+    signAt('hotel', at(700, 310, zs + 30), 62, 210, 'm', { depth: 30 });          // vertical blade on the corner pier
+    B.steel.box(700, 310 + 85, zs + 8, 20, 8, 50, 1); B.steel.box(700, 310 - 85, zs + 8, 20, 8, 50, 1);
+    signAt('open', at(1280, 300, zs), 230, 76, 'a', { depth: 18 });
+    signAt('noodle', at(1560, 300, zs), 250, 84, 'm', { depth: 18 });
+    signAt('clash', at(-760, 300, zs), 300, 98, 'v', { depth: 22 });
+    signAt('bill', at(-420, 470, zs + 6), 520, 240, 'a', { depth: 26 });
+    signAt('exit', at(1000, 230, -1195), 60, 30, 'g', { depth: 10, tubeR: 1.2 });  // deep in the alley
+    signAt('ramen', at(-1060, 300, zs), 400, 100, 'c', { depth: 22 });
+    B.neon_c.cyl([1708, 330, -552], [1708, 1040, -552], 2.4, 6, false);           // edge strip on the right block
+    B.neon_m.cyl([852, 330, -552], [852, 1340, -552], 2.4, 6, false);             // and on the left block's alley corner
+    signLights = { hotel: [520, 300, -420], ramen: [1420, 330, -420], exit: [1000, 230, -1150], lamps: lampHeads };
+  } else {
+    // the rooftop: our EXIT over the bulkhead door, an amber shop sign far off, and the dead billboard across the gap
+    signAt('exit', at(40, 300, -347), 70, 34, 'g', { depth: 12, tubeR: 1.4 });
+    signAt('open', at(2560, 330, -1905), 300, 100, 'a', { depth: 20 });
+    signAt('bill', at(-1150, 300, -1705), 560, 270, 'c', { depth: 30, brackets: 60 });
+    B.neon_a.cyl([2505, -400, -1905], [2505, 560, -1905], 2.4, 6, false);
+    signLights = { hotel: [2560, 330, -1800], ramen: [2560, 330, -1800], exit: [40, 300, -300], lamps: lampHeads };
+  }
 
   // ---------------------------------------------------------------- environment probe for PBR reflections
   const envScene = makeEnvScene(T, dusk
-    ? { sky: '#1a2230', horizon: '#3a3440', ground: '#08090c', panels: [{ color: '#ffb066', intensity: 1.8, dir: [0.1, 0.25, -1], size: 34 }, { color: '#9fb4d8', intensity: 1.5, dir: [-0.5, 1, 0.3], size: 36 }, { color: '#ff2f8a', intensity: 1.4, dir: [-0.8, 0.3, -0.5], size: 20 }, { color: '#ff3a2a', intensity: 1.2, dir: [0.9, 0.4, -0.4], size: 10 }] }
+    ? { sky: '#1a2230', horizon: '#3a3440', ground: '#08090c', panels: [{ color: '#ffb066', intensity: 1.8, dir: [0.1, 0.25, -1], size: 34 }, { color: '#9fb4d8', intensity: 1.5, dir: [-0.5, 1, 0.3], size: 36 }, { color: '#6f8fc0', intensity: 1.4, dir: [-0.8, 0.3, -0.5], size: 26 }, { color: '#ff3a2a', intensity: 0.8, dir: [0.9, 0.4, -0.4], size: 8 }] }
     : night
     ? { sky: '#121a30', horizon: '#3a2a48', ground: '#0a0a10', panels: [{ color: '#ff3a8c', intensity: 3.2, dir: [-0.7, 0.25, -0.7], size: 30 }, { color: '#2ee6ff', intensity: 3.0, dir: [0.8, 0.3, -0.6], size: 24 }, { color: '#ffb066', intensity: 1.6, dir: [0.2, 0.15, -1], size: 40 }, { color: '#c8d4ff', intensity: 1.4, dir: [-0.4, 1, 0.5], size: 30 }] }
     : { sky: '#c4cad2', horizon: '#9aa1aa', ground: '#3a3c40', panels: [{ color: '#ffffff', intensity: 2.0, dir: [-0.3, 1, -0.4], size: 60 }, { color: '#dfe6ee', intensity: 1.2, dir: [0.5, 0.4, -0.8], size: 40 }] });
@@ -890,7 +977,7 @@ export function createCity(ctx, mode = 'night') {
     envScene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     group.removeFromParent();
   }
-  return { waiting, group, mats, B, Builder, signLights, SIGNS, tx, model, place, finish, ready, tick, dispose, setReflectorScale, envScene, floor, refl, reflHide, floorU, winU, farU, FLOOR, fireEscape, owned, rnd, rr, lin, building, roofClutter };
+  return { waiting, group, mats, B, Builder, signLights, SIGNS, tx, model, place, finish, ready, tick, dispose, setReflectorScale, envScene, floor, refl, reflHide, floorU, winU, farU, FLOOR, tankTop, owned, rnd, rr, lin, building, roofClutter };
 }
 
 // ------------------------------------------------------------------ rain streaks + floor splashes (both city stages)
@@ -902,6 +989,7 @@ export function makeRain(ctx, parent, opts = {}) {
   const m = new T.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false });
   const rain = new T.LineSegments(g, m); rain.frustumCulled = false; rain.name = 'city-rain'; parent.add(rain);
   const base = col(opts.color || '#9aa6ba'), tints = (opts.tints || []).map(t => Object.assign({}, t, { c: col(t.color) })), bright = opts.bright ?? 1;
+  const LEN = opts.len || 46, SPAWN = opts.spawn || 24, SLANT = opts.slant ?? 3.5, SS = opts.splashSize || 1;
   const drops = Array.from({ length: N }, () => ({ x: 0, y: Math.random() * 1500, z: 0, v: 0, c: new T.Color() }));
   const respawn = (d, cx, top) => {
     d.x = cx + (Math.random() * 2 - 1) * 1500; d.z = -1300 + Math.random() * 2300; if (top) d.y = 1300 + Math.random() * 300; d.v = 26 + Math.random() * 10;
@@ -911,7 +999,7 @@ export function makeRain(ctx, parent, opts = {}) {
   };
   drops.forEach(d => respawn(d, 1000, false));
   // splashes: points with a crown-ring sprite shader
-  const NS = 360, sPos = new Float32Array(NS * 3), sAge = new Float32Array(NS).fill(-1), sSize = new Float32Array(NS);
+  const NS = opts.ns || 360, sPos = new Float32Array(NS * 3), sAge = new Float32Array(NS).fill(-1), sSize = new Float32Array(NS);
   const sg = new T.BufferGeometry();
   sg.setAttribute('position', new T.BufferAttribute(sPos, 3).setUsage(T.DynamicDrawUsage));
   sg.setAttribute('aT', new T.BufferAttribute(sAge, 1).setUsage(T.DynamicDrawUsage));
@@ -919,7 +1007,7 @@ export function makeRain(ctx, parent, opts = {}) {
   const sm = new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uCol: { value: col(opts.splash || '#8a94a6') } },
     vertexShader: `attribute float aT, aS; varying float vT;
-      void main(){ vT = aT; vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = aT < 0. ? 0. : aS * (.6 + aT) * 1400. / -mv.z; }`,
+      void main(){ vT = aT; vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = (aT < 0. || mv.z > -300.) ? 0. : aS * (.6 + aT) * 1400. / -mv.z; }`,
     fragmentShader: `uniform vec3 uCol; varying float vT;
       void main(){ vec2 p = gl_PointCoord * 2. - 1.;
         float ring = smoothstep(.16, 0., abs(length(vec2(p.x, (p.y - .55) * 3.2)) - vT * .85));
@@ -935,11 +1023,11 @@ export function makeRain(ctx, parent, opts = {}) {
     for (let k = 0; k < N; k++) {
       const d = drops[k]; d.y -= d.v * dt; d.x -= 2.2 * dt;
       if (d.y < 0) {
-        if (d.z > -640 && spawned < 24 && Math.random() < 0.6) { const i = sNext++ % NS; sPos[i * 3] = d.x; sPos[i * 3 + 1] = 1; sPos[i * 3 + 2] = d.z; sAge[i] = 0; sSize[i] = 14 + Math.random() * 12; spawned++; }
+        if (d.z > -640 && d.z < 500 && spawned < SPAWN && Math.random() < 0.6) { const i = sNext++ % NS; sPos[i * 3] = d.x; sPos[i * 3 + 1] = 1; sPos[i * 3 + 2] = d.z; sAge[i] = 0; sSize[i] = (14 + Math.random() * 12) * SS; spawned++; }
         respawn(d, cx, true);
       } else if (Math.abs(d.x - cx) > 1600) respawn(d, cx, true);
-      const L = 46, o = k * 6;
-      pos[o] = d.x; pos[o + 1] = d.y; pos[o + 2] = d.z; pos[o + 3] = d.x + 3.5; pos[o + 4] = d.y + L; pos[o + 5] = d.z;
+      const L = LEN, o = k * 6;
+      pos[o] = d.x; pos[o + 1] = d.y; pos[o + 2] = d.z; pos[o + 3] = d.x + SLANT; pos[o + 4] = d.y + L; pos[o + 5] = d.z;
       clr[o] = d.c.r; clr[o + 1] = d.c.g; clr[o + 2] = d.c.b; clr[o + 3] = clr[o + 4] = clr[o + 5] = 0;
     }
     g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;

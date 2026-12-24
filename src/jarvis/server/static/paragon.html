@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <h1>PARAGON CLASH</h1><span>seven original heroes · one arena</span>
+  <h1>PARAGON CLASH</h1><span>seven original heroes · three arenas</span>
   <div class="sp"></div>
   <button class="hb" id="pausebtn" type="button" hidden>Pause</button>
   <button class="hb" id="mute" type="button" aria-pressed="false">Sound on</button>
@@ -18,48 +18,81 @@
   <canvas id="g" aria-hidden="true"></canvas>
   <canvas id="c" width="1280" height="720" aria-label="Fight arena"></canvas>
 
-  <div class="ov" id="title">
-    <h2>PARAGON CLASH</h2>
-    <p>Seven new heroes. Fast combos, juggles, stage props you can throw and a cinematic super for every fighter. Arcade: beat the whole roster in a row.</p>
-    <div class="row"><button class="btn main" id="varc" type="button">ARCADE</button><button class="btn" id="vcpu" type="button">VERSUS CPU</button><button class="btn" id="v2p" type="button">TWO PLAYERS</button></div>
-    <div class="row">
-      <div class="seg">CPU <button class="btn" data-diff="0" type="button">EASY</button><button class="btn sel" data-diff="1" type="button">NORMAL</button><button class="btn" data-diff="2" type="button">HARD</button></div>
+  <div class="ov" id="title"><div class="sc">
+    <div class="logo"><small>An original arena fighter</small><b>PARAGON</b><strong>CLASH</strong></div>
+    <nav class="menu" aria-label="Game modes">
+      <button class="mode prime a1" id="varc" type="button"><i>01</i><b>ARCADE</b><span>Climb the ladder: beat all six rivals in a row</span></button>
+      <button class="mode a2" id="vcpu" type="button"><i>02</i><b>VERSUS CPU</b><span>One match, best of three, against the computer</span></button>
+      <button class="mode a3" id="v2p" type="button"><i>03</i><b>TWO PLAYERS</b><span>Two fighters on one keyboard</span></button>
+      <button class="mode a4" id="mkeys" type="button"><i>04</i><b>CONTROLS</b><span>Keys, combos and techniques</span></button>
+    </nav>
+    <div class="seg a4" role="group" aria-label="CPU level"><label>CPU LEVEL</label><button class="chip" data-diff="0" type="button">EASY</button><button class="chip sel" data-diff="1" type="button">NORMAL</button><button class="chip" data-diff="2" type="button">HARD</button></div>
+    <div class="hint"><span><kbd>W</kbd><kbd>S</kbd> choose</span><span><kbd>J</kbd> / <kbd>ENTER</kbd> select</span></div>
+    <div class="hint credit">7 original heroes · 3 arenas</div>
+  </div></div>
+
+  <div class="ov" id="select" hidden><div class="sc">
+    <div class="bar a1"><h2>CHOOSE YOUR FIGHTER</h2><span class="pill hot" id="selstep">PLAYER 1</span><span class="sp"></span><span class="pill" id="selmode">VERSUS CPU</span></div>
+    <section class="side s1 aL" id="side1"><canvas class="hero" width="480" height="640"></canvas>
+      <div class="info"><span class="who">P1</span><b class="nm"></b><span class="tg"></span>
+        <div class="stats"><label>SPEED</label><i><u></u><u></u><u></u><u></u><u></u></i><label>JUMP</label><i><u></u><u></u><u></u><u></u><u></u></i><label>SIZE</label><i><u></u><u></u><u></u><u></u><u></u></i></div>
+        <dl class="moves"><dt>SPECIAL</dt><dd></dd><dt>DOWN + SP</dt><dd></dd><dt>SUPER</dt><dd></dd></dl></div></section>
+    <div class="mid"><div class="grid a2" id="grid"></div><div id="bio" class="a3"></div>
+      <div class="row a4"><button class="btn" id="back" type="button">BACK</button><button class="btn main" id="go" type="button">CONFIRM</button></div></div>
+    <section class="side s2 aR" id="side2"><canvas class="hero" width="480" height="640"></canvas>
+      <div class="info"><span class="who">CPU</span><b class="nm"></b><span class="tg"></span>
+        <div class="stats"><label>SPEED</label><i><u></u><u></u><u></u><u></u><u></u></i><label>JUMP</label><i><u></u><u></u><u></u><u></u><u></u></i><label>SIZE</label><i><u></u><u></u><u></u><u></u><u></u></i></div>
+        <dl class="moves"><dt>SPECIAL</dt><dd></dd><dt>DOWN + SP</dt><dd></dd><dt>SUPER</dt><dd></dd></dl></div></section>
+  </div></div>
+
+  <div class="ov" id="stagesel" hidden><div class="sc">
+    <div class="bar a1"><h2>SELECT ARENA</h2><span class="sp"></span><span class="pill" id="stmatch"></span></div>
+    <div class="stinfo aL"><small id="stno">ARENA 01</small><b id="stname">HARBOR ROOFTOP</b><p id="stdesc"></p></div>
+    <div class="stages a2">
+      <button class="stc" data-stage="0" type="button"><canvas width="384" height="216"></canvas><i>01</i><b>HARBOR ROOFTOP</b><span>Rain · overcast · city</span></button>
+      <button class="stc" data-stage="1" type="button"><canvas width="384" height="216"></canvas><i>02</i><b>ORBITAL FORGE</b><span>Low orbit · station deck</span></button>
+      <button class="stc" data-stage="2" type="button"><canvas width="384" height="216"></canvas><i>03</i><b>NEON HARBOR</b><span>Night · neon · harbour</span></button>
     </div>
-    <div class="row">
-      <div class="seg">ARENA <button class="btn sel" data-stage="0" type="button">HARBOR ROOFTOP</button><button class="btn" data-stage="1" type="button">ORBITAL FORGE</button><button class="btn" data-stage="2" type="button">NEON HARBOR</button></div>
+    <div class="foot a3"><div class="hint"><span><kbd>A</kbd><kbd>D</kbd> choose</span><span><kbd>J</kbd> fight</span><span><kbd>ESC</kbd> back</span></div>
+      <div class="row"><button class="btn" id="stback" type="button">BACK</button><button class="btn main" id="stgo" type="button">FIGHT</button></div></div>
+  </div></div>
+
+  <div class="ov" id="keys" hidden><div class="sc">
+    <div class="bar a1"><h2>CONTROLS</h2><span class="sp"></span><span class="pill">Esc / P pauses</span></div>
+    <div class="kgrid a2">
+      <div class="kcard p1"><h3><i>P1</i>PLAYER 1</h3><dl>
+        <dt>Move</dt><dd><kbd>A</kbd><kbd>D</kbd></dd><dt>Jump / crouch</dt><dd><kbd>W</kbd><kbd>S</kbd></dd>
+        <dt>Light</dt><dd><kbd>J</kbd></dd><dt>Heavy</dt><dd><kbd>K</kbd></dd><dt>Special</dt><dd><kbd>L</kbd></dd>
+        <dt>Super / EX</dt><dd><kbd>I</kbd></dd><dt>Grab</dt><dd><kbd>U</kbd></dd></dl></div>
+      <div class="kcard p2"><h3><i>P2</i>PLAYER 2</h3><dl>
+        <dt>Move</dt><dd><kbd>←</kbd><kbd>→</kbd></dd><dt>Jump / crouch</dt><dd><kbd>↑</kbd><kbd>↓</kbd></dd>
+        <dt>Light</dt><dd><kbd>,</kbd></dd><dt>Heavy</dt><dd><kbd>.</kbd></dd><dt>Special</dt><dd><kbd>/</kbd></dd>
+        <dt>Super / EX</dt><dd><kbd>;</kbd></dd><dt>Grab</dt><dd><kbd>'</kbd></dd></dl></div>
+      <div class="kcard tech"><h3>TECHNIQUES</h3><ul>
+        <li><b>Block</b>Hold away from your opponent; hold down too against lows.</li>
+        <li><b>Dash</b>Double-tap toward to dash, away to backdash.</li>
+        <li><b>Combo</b>Light, light, light. Cancel lights into heavy, any hit into a special.</li>
+        <li><b>Launch</b>Toward + heavy launches; down + heavy sweeps.</li>
+        <li><b>Specials</b>Special, or down + special for the second one.</li>
+        <li><b>Grab</b>Throws next to the opponent (beats blocking); picks up a prop next to one.</li>
+        <li><b>EX / Super</b>A third of the bar powers up your special; a full bar fires your super.</li>
+      </ul></div>
     </div>
-  </div>
+    <p class="tnote a3">Touch: the pad on the left moves (▲ jumps, ▼ crouches); on the right, L light, H heavy, SP special, ★ super / EX, GRAB and JUMP. Hold ◀ or ▶ away from your opponent to block.</p>
+    <div class="row a4"><button class="btn main" id="keysok" type="button">GOT IT</button></div>
+  </div></div>
 
-  <div class="ov" id="select" hidden>
-    <h2 class="h2s">CHOOSE YOUR FIGHTER</h2>
-    <div class="grid" id="grid"></div>
-    <div id="bio"></div>
-    <div class="row"><button class="btn" id="back" type="button">BACK</button><button class="btn main" id="go" type="button">FIGHT</button></div>
-  </div>
+  <div class="ov" id="pause" hidden><div class="sc">
+    <small class="a1">MATCH PAUSED</small><h2 class="a1">PAUSED</h2><p id="pinfo" class="a2"></p>
+    <nav class="plist a3" aria-label="Pause menu"><button class="pi main" id="resume" type="button">RESUME</button><button class="pi" id="pkeys" type="button">CONTROLS</button><button class="pi" id="restart" type="button">RESTART MATCH</button><button class="pi" id="tosel" type="button">CHARACTER SELECT</button><button class="pi" id="tomenu" type="button">MAIN MENU</button></nav>
+    <div class="hint a4"><span><kbd>ESC</kbd> / <kbd>P</kbd> resume</span></div>
+  </div></div>
 
-  <div class="ov" id="keys" hidden>
-    <h2 class="h2s">CONTROLS</h2>
-    <div class="keys">
-      <div><b>Player 1</b></div><div><b>Player 2</b></div>
-      <div>Move / jump / crouch: <b>A D W S</b></div><div>Move / jump / crouch: <b>arrow keys</b></div>
-      <div>Light <b>J</b> · Heavy <b>K</b> · Special <b>L</b></div><div>Light <b>,</b> · Heavy <b>.</b> · Special <b>/</b></div>
-      <div>Super / EX <b>I</b> · Grab <b>U</b></div><div>Super / EX <b>;</b> · Grab <b>'</b></div>
-    </div>
-    <p>Hold away from your opponent to block (down too against lows). Double-tap toward to dash, away to backdash. Light, light, light is a combo; cancel lights into heavy and any hit into a special. Toward + heavy launches, down + heavy sweeps. Special has two versions: neutral and down + special. Grab next to your opponent throws them (throws beat blocking); next to a prop, you pick it up. Super with a third of a bar powers up your special (EX); with a full bar it fires your super. Esc or P pauses.</p>
-    <div class="row"><button class="btn main" id="keysok" type="button">GOT IT</button></div>
-  </div>
-
-  <div class="ov" id="pause" hidden>
-    <h2>PAUSED</h2>
-    <div class="row"><button class="btn main" id="resume" type="button">RESUME</button><button class="btn" id="restart" type="button">RESTART</button><button class="btn" id="tosel" type="button">CHARACTER SELECT</button></div>
-  </div>
-
-  <div class="ov" id="end" hidden>
-    <h2 id="endt">WINNER</h2>
-    <p id="endp"></p>
-    <p id="endq"></p>
-    <div class="row"><button class="btn main" id="again" type="button">REMATCH</button><button class="btn" id="tosel2" type="button">CHARACTER SELECT</button></div>
-  </div>
+  <div class="ov" id="end" hidden><div class="sc">
+    <canvas id="endimg" class="aR" width="480" height="640"></canvas>
+    <div class="endbox aL" id="endbox"><small id="endk">MATCH RESULT</small><h2 id="endt">WINNER</h2><p id="endp"></p><p id="endq"></p>
+      <div class="row"><button class="btn main" id="again" type="button">REMATCH</button><button class="btn" id="tosel2" type="button">CHARACTER SELECT</button></div></div>
+  </div></div>
 </div>
   <div id="touch" aria-hidden="true">
     <div class="pad"><span></span><button data-k="up">▲</button><span></span><button data-k="left">◀</button><button data-k="down">▼</button><button data-k="right">▶</button></div>

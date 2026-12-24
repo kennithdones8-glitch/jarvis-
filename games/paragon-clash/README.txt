@@ -6,7 +6,7 @@ This folder: index.html is the game. Opened straight from disk it plays with the
 For the 3D renderer, put paragon3d.js, three-bundle.js, bodies.json and bodies.bin from
 src/jarvis/server/static next to index.html and serve the folder locally, for example:
   python3 -m http.server 8000      then open http://localhost:8000
-The only thing loaded from the web is two fonts (Google Fonts); it falls back to system fonts offline.
+Nothing is loaded from the web: the Rajdhani font (SIL Open Font Licence, fonts/OFL-Rajdhani.txt) ships with the game and it falls back to condensed system fonts if that folder is missing.
 
 3D: three.js r170 (MIT, bundled in three-bundle.js). Hero bodies are built from the MakeHuman base mesh
 and body-shape targets (CC0 1.0, makehumancommunity.org), rigged to the game's skeleton; costumes are

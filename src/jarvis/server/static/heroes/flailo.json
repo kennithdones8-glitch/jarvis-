@@ -31,7 +31,8 @@
     "emissiveIntensity": 1,
     "emissiveMap": false,
     "map": "tex/flailo-suit-d.webp",
-    "ormMap": "tex/flailo-suit-rm.webp"
+    "ormMap": "tex/flailo-suit-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },
@@ -48,15 +49,18 @@
    "skinWeight": 1058348,
    "mat": {
     "name": "culturalibre_hero-heroine_gloves_3",
-    "rough": 0.3,
-    "metal": 0.0,
+    "rough": 0.6,
+    "metal": 1.0,
     "color": "#fff8ea",
     "side": "front",
     "emissive": null,
     "sheen": 0,
     "clearcoat": 1.0,
     "emissiveIntensity": 1,
-    "emissiveMap": false
+    "emissiveMap": false,
+    "ormAbs": true,
+    "ormMap": "tex/flailo-gloves-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   }

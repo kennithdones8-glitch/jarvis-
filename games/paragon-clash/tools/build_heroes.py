@@ -179,6 +179,141 @@ def blur(a, sigma):
             a = (hi - lo) / (2 * r + 1)
     return a
 
+def taubin(pos, faces, it=12, lam=0.5, mu=-0.53):
+    """Volume-preserving smoothing (Taubin lambda/mu): irons out fitting dents in rigid armour without shrinking it.
+    Vertices on open borders are held still so plate edges keep their outline."""
+    pos = np.asarray(pos, np.float64).copy(); n = len(pos)
+    e = set()
+    for f in faces:
+        ids = [c[0] for c in f]
+        for k in range(len(ids)): a, b = ids[k], ids[(k + 1) % len(ids)]; e.add((min(a, b), max(a, b)))
+    from collections import Counter
+    cnt = Counter()
+    for f in faces:
+        ids = [c[0] for c in f]
+        for k in range(len(ids)): a, b = ids[k], ids[(k + 1) % len(ids)]; cnt[(min(a, b), max(a, b))] += 1
+    border = np.zeros(n, bool)
+    for (a, b), c in cnt.items():
+        if c == 1: border[a] = border[b] = True
+    E = np.array(sorted(e), np.int64)
+    if not len(E): return pos
+    deg = np.bincount(E.ravel(), minlength=n).astype(np.float64)[:, None]; free = (~border & (deg[:, 0] > 0))[:, None]
+    for _ in range(it):
+        for f_ in (lam, mu):
+            acc = np.zeros_like(pos); np.add.at(acc, E[:, 0], pos[E[:, 1]]); np.add.at(acc, E[:, 1], pos[E[:, 0]])
+            pos = np.where(free, pos + f_ * (acc / np.maximum(deg, 1) - pos), pos)
+    return pos
+
+
+def raster_attr(S, vu, idx, attr):
+    """Rasterise a per-vertex attribute [n, c] into an S x S UV image (barycentric), islands padded by 6 px."""
+    vu = np.asarray(vu, np.float64); idx = np.asarray(idx).reshape(-1, 3); attr = np.asarray(attr, np.float32)
+    if attr.ndim == 1: attr = attr[:, None]
+    uvp = np.stack([vu[:, 0] * S - 0.5, (1 - vu[:, 1]) * S - 0.5], 1)
+    img = np.zeros((S, S, attr.shape[1]), np.float32); cov = np.zeros((S, S), bool)
+    for a, b, c in idx:
+        A, Bq, C = uvp[a], uvp[b], uvp[c]
+        x0, x1 = int(max(0, np.floor(min(A[0], Bq[0], C[0])))), int(min(S - 1, np.ceil(max(A[0], Bq[0], C[0]))))
+        y0, y1 = int(max(0, np.floor(min(A[1], Bq[1], C[1])))), int(min(S - 1, np.ceil(max(A[1], Bq[1], C[1]))))
+        if x1 < x0 or y1 < y0: continue
+        den = (Bq[1] - C[1]) * (A[0] - C[0]) + (C[0] - Bq[0]) * (A[1] - C[1])
+        if abs(den) < 1e-12: continue
+        ys, xs = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+        l1 = ((Bq[1] - C[1]) * (xs - C[0]) + (C[0] - Bq[0]) * (ys - C[1])) / den
+        l2 = ((C[1] - A[1]) * (xs - C[0]) + (A[0] - C[0]) * (ys - C[1])) / den
+        l3 = 1 - l1 - l2; m = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+        if not m.any(): continue
+        img[ys[m], xs[m]] = l1[m, None] * attr[a] + l2[m, None] * attr[b] + l3[m, None] * attr[c]; cov[ys[m], xs[m]] = True
+    filled = cov.copy()
+    for _ in range(6):
+        new = ~filled & np.any([np.roll(filled, d, a) for a in (0, 1) for d in (1, -1)], axis=0)
+        acc = np.zeros_like(img); cnt = np.zeros((S, S, 1), np.float32)
+        for a in (0, 1):
+            for d in (1, -1):
+                f = np.roll(filled, d, a)[..., None]; acc += np.roll(img, d, a) * f; cnt += f
+        img[new] = (acc / np.maximum(cnt, 1))[new]; filled |= new
+    img[~filled] = attr.mean(0)
+    return img
+
+THIN = {'hair', 'eyes', 'brows', 'lashes'}
+
+def bake_surface(hid, spec, layers, body_pos, body_tris):
+    """Ambient occlusion for every outfit layer against the whole assembled hero (body + all layers), plus curvature
+    for armour edge wear / cavity grime. Writes AO into the R channel of a packed occlusion-roughness-metal map."""
+    import bpy  # noqa: F401  (makes mathutils importable)
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+    verts, polys, off = [tuple(p) for p in body_pos], [tuple(t) for t in body_tris], len(body_pos)
+    for L in layers:
+        if L['slot'] in THIN: continue
+        verts += [tuple(p) for p in L['pos']]; polys += [tuple(t + off) for t in L['idx'].reshape(-1, 3)]; off += len(L['pos'])
+    bvh = BVHTree.FromPolygons(verts, polys, all_triangles=True)
+    H = float(np.ptp(np.asarray(body_pos)[:, 1])); D, eps = 0.085 * H, 0.0015 * H
+    rng = np.random.default_rng(7); K = 28
+    u1, u2 = rng.random(K), rng.random(K)                       # cosine-weighted hemisphere (local z up)
+    hemi = np.stack([np.sqrt(u1) * np.cos(2 * np.pi * u2), np.sqrt(u1) * np.sin(2 * np.pi * u2), np.sqrt(1 - u1)], 1)
+    for L, ls in zip(layers, spec['layers']):
+        if L['slot'] in THIN: continue
+        P_, N_ = L['pos'].astype(np.float64), L['nrm'].astype(np.float64)
+        N_ /= np.linalg.norm(N_, axis=1, keepdims=True) + 1e-9
+        uniq, inv = np.unique(np.round(P_, 4), axis=0, return_inverse=True); inv = inv.ravel()
+        nu = np.zeros_like(uniq); np.add.at(nu, inv, N_); nu /= np.linalg.norm(nu, axis=1, keepdims=True) + 1e-9
+        ao = np.ones(len(uniq))
+        for i, (p, n) in enumerate(zip(uniq, nu)):
+            t = np.cross(n, [0, 1, 0] if abs(n[1]) < 0.9 else [1, 0, 0]); t /= np.linalg.norm(t); b = np.cross(n, t)
+            def occl(sg):
+                o = Vector(p + sg * n * eps); occ = 0.0
+                for h in hemi:
+                    hit = bvh.ray_cast(o, Vector(sg * (t * h[0] + b * h[1] + n * h[2])), D)
+                    if hit[0] is not None: occ += 1 - (hit[3] / D) ** 2   # near hits occlude most
+                return 1 - occ / K
+            ao[i] = occl(1.0)
+            if ao[i] < 0.4 and L['slot'] != 'suit': ao[i] = max(ao[i], occl(-1.0))  # shells with inward-wound faces (mirrored pieces)
+        ao = ao[inv]
+        # curvature: positive on convex edges, negative in creases (from neighbour positions along the normal)
+        idx = L['idx'].reshape(-1, 3); cu = np.zeros(len(uniq)); cnt = np.zeros(len(uniq))
+        ui = inv[idx]
+        for a, b in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)):
+            e = uniq[ui[:, b]] - uniq[ui[:, a]]; l2 = (e * e).sum(1) + 1e-9
+            np.add.at(cu, ui[:, a], -(e * nu[ui[:, a]]).sum(1) / np.sqrt(l2)); np.add.at(cnt, ui[:, a], 1)
+        cu = (cu / np.maximum(cnt, 1))[inv]
+        m = L['mat']; armour = L['slot'] in ('armor', 'chest', 'horns', 'claws')
+        S = 1024 if L['slot'] in ('suit', 'armor', 'chest') else 512
+        img = raster_attr(S, L['uv'], L['idx'], np.stack([ao, cu], 1))
+        AO = np.clip(blur(img[..., 0], 1.2), 0, 1); CU = blur(img[..., 1], 1.0)
+        AO = np.clip(0.18 + 0.82 * AO, 0, 1) ** 1.3              # keep some ambient everywhere, deepen contact
+        wear = np.clip((CU - 0.06) / 0.12, 0, 1) if armour else np.zeros_like(CU)
+        cav = np.clip((-CU - 0.04) / 0.12, 0, 1)
+        lowf = blur(rng.random((S // 16, S // 16)).astype(np.float32), 1.5); lowf = np.asarray(Image.fromarray(lowf).resize((S, S), Image.BICUBIC)) - 0.5
+        if m.get('ormMap'):                                         # material roughness/metal maps: keep G/B, replace R
+            orm = np.asarray(Image.open(f"{OUT}/{m['ormMap']}").convert('RGB').resize((S, S), Image.BILINEAR), np.float32) / 255
+            G, Bm = orm[..., 1], orm[..., 2]
+        else:                                                      # constant spec values become absolute maps
+            G = np.full((S, S), float(m.get('rough', 0.5)), np.float32); Bm = np.full((S, S), float(m.get('metal', 0)), np.float32)
+            m['ormAbs'] = True; m['rough'] = 0.6; m['metal'] = 1.0  # runtime: factors 1, the map is the value
+        if armour:   # painted armour: polished worn edges, grimy rough recesses, gentle large-scale variation
+            G = np.clip(np.maximum(G, ls.get('rough', 0.45)) * (1 + 0.18 * lowf) - 0.22 * wear + 0.25 * cav, 0.18, 1)
+            Bm = np.clip(Bm + 0.3 * wear, 0, 1)
+        orm8 = (np.clip(np.dstack([AO, G, Bm]), 0, 1) * 255).astype(np.uint8)
+        m['ormMap'] = save_webp(Image.fromarray(orm8), f"{hid}-{L['slot']}-rm", 88); m['ao'] = ls.get('ao', 1.0)
+        # albedo: light cavity darkening everywhere, worn bright edges on armour
+        key = 'map' if m.get('map') else None
+        if key:
+            im = Image.open(f"{OUT}/{m['map']}"); mode = im.mode; A = np.asarray(im.convert('RGBA'), np.float32) / 255
+            sz = A.shape[1], A.shape[0]
+            def fit(x): return np.asarray(Image.fromarray(x.astype(np.float32)).resize(sz, Image.BILINEAR))
+            mul = 1 - 0.3 * fit(cav) - 0.18 * (1 - fit(AO))
+            A[..., :3] = np.clip(A[..., :3] * mul[..., None] + (0.22 * fit(wear))[..., None] * (1 - A[..., :3]) * 0.6, 0, 1)
+            out = Image.fromarray((A * 255).astype(np.uint8), 'RGBA')
+            m['map'] = save_webp(out if mode == 'RGBA' else out.convert('RGB'), os.path.basename(m['map'])[:-5], 88)
+        elif armour:  # untextured plates (no_map): bake a map from the flat colour so wear and grime show
+            c = np.array([int(m.get('color', '#ffffff').lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
+            Cm = np.ones((S, S, 3), np.float32) * c * (1 - 0.3 * cav - 0.18 * (1 - AO))[..., None]
+            Cm += (0.22 * wear)[..., None] * (1 - Cm) * 0.6
+            m['map'] = save_webp(Image.fromarray((np.clip(Cm, 0, 1) * 255).astype(np.uint8)), f"{hid}-{L['slot']}-c", 88); m['color'] = '#ffffff'
+        print('    surface', L['slot'], 'ao mean %.2f' % AO.mean(), 'wear %.3f' % wear.mean(), 'cav %.3f' % cav.mean())
+
+
 def save_webp(im, name, q=82):
     p = f'{OUT}/tex/{name}.webp'
     im.save(p, 'WEBP', quality=q, method=6)
@@ -293,6 +428,8 @@ def build_layer(hero, spec, P, delete):
                 for c in f[1:]: par[find(c[0])] = r0
             keep_roots = {find(c[0]) for f in faces for c in f}
             faces = [f for f in allf if find(f[0][0]) in keep_roots]
+    if spec['slot'] in ('armor', 'chest') and spec.get('smooth', 10):  # fitted rigid shells: remove dents from the body fit
+        pos = taubin(pos, faces, spec.get('smooth', 10)); nrm = vertex_normals(pos, faces)
     lim = spec.get('max_verts', MAX_VERTS); nused = len({c[0] for f in faces for c in f})
     if nused > lim:
         n0 = nused; pos, faces, vt, si, sw = decimate(pos, faces, vt, si, sw, lim * len(pos) / nused)
@@ -324,6 +461,11 @@ def build_layer(hero, spec, P, delete):
     if mat.get('diffuseTexture') and not spec.get('no_map') and not spec.get('design'):
         im = load_img(f"{folder_tex}/{os.path.basename(mat['diffuseTexture'])}", size)
         if spec.get('recolor'): im = recolor(im, spec['recolor'])
+        if spec.get('paint'):  # clean repaint: the scan's grunge goes, its bright trim lines stay as a mask
+            pt = spec['paint']; arr = np.asarray(im.convert('RGB'), np.float32) / 255; lum = arr @ np.array([0.3, 0.55, 0.15], np.float32)
+            tm = np.clip((lum - pt.get('lo', 0.72)) / 0.12, 0, 1)[..., None]
+            hx = lambda h: np.array([int(h.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
+            im = Image.fromarray((np.clip(hx(pt['base']) * (1 - tm) + hx(pt['trim']) * tm, 0, 1) * 255).astype(np.uint8))
         m['map'] = save_webp(im, tag + '-c'); m['alphaTest'] = 0.5 if im.mode == 'RGBA' and spec.get('cutout') else None
         m['transparent'] = bool(im.mode == 'RGBA' and spec.get('blend'))
     if mat.get('normalmapTexture') and not spec.get('no_normal'):
@@ -416,6 +558,7 @@ def build_hero(hid, spec):
             meta['bodyPos'] = push(to_game(Ps).astype(np.float16)); meta['bodyPosFmt'] = 'h'
         meta['bodyColor'] = push(bc); meta['bodyMat'] = spec.get('bodyMat', {'rough': 0.3, 'clearcoat': 1.0})
     meta['skin'] = {'map': save_webp(im.convert('RGB'), f'{hid}-skin', 85), 'rough': sk.get('rough', 0.55), 'sheen': sk.get('sheen', 0.25), 'color': sk.get('color', '#ffffff')}
+    if not spec.get('no_surface'): bake_surface(hid, spec, layers, to_game(P[used_arr]), tris)
     for L in layers:
         n = len(L['pos']); ii = L['idx']; it = 'u16' if n < 65536 else 'u32'
         meta['layers'].append({'slot': L['slot'], 'count': n, 'index': push(ii.astype(np.uint16 if it == 'u16' else np.uint32)), 'indexCount': int(ii.size), 'indexType': it,

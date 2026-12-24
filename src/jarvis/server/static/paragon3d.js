@@ -887,7 +887,7 @@ class Hero {
     if (OF && OF.bodyUV) merged.setAttribute('uv', new T.BufferAttribute(OF.bodyUV, 2)); // [outfits]
     if (OF && OF.bodyColor) merged.setAttribute('color', new T.BufferAttribute(OF.bodyColor, 4, true));
     if (OF) addRim(T, mat); // [outfits] kicker rim on the costume head / gear material too
-    let bodyMat = OF && OF.skin ? addRim(T, skinMaterial(T, OF)) : mat; // [outfits] real skin where the body shows
+    let bodyMat = OF && OF.skin ? skinMaterial(T, OF) : mat; // [outfits] real skin where the body shows (no rim: skin must read as skin)
     if (OF && OF.skin) this.m.mats.push(bodyMat);
     if (OF && OF.costumeHead) { // [outfits] helmeted heroes: head and neck keep the painted helmet (costume shader), the rest is skin
       const ix = merged.index.array, pa = BODY.part, a = [], b = [];

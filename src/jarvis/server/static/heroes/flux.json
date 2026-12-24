@@ -28,12 +28,13 @@
     "emissive": "#ffffff",
     "sheen": 0.5,
     "clearcoat": 0,
-    "emissiveIntensity": 1.6,
+    "emissiveIntensity": 1.2,
     "emissiveMap": "tex/flux-suit-e.webp",
     "normalMap": "tex/flux-suit-n.webp",
     "normalScale": 1.0,
     "map": "tex/flux-suit-d.webp",
-    "ormMap": "tex/flux-suit-rm.webp"
+    "ormMap": "tex/flux-suit-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },
@@ -50,8 +51,8 @@
    "skinWeight": 924548,
    "mat": {
     "name": "culturalibre_hero-heroine_gloves_3",
-    "rough": 0.5,
-    "metal": 0.0,
+    "rough": 0.6,
+    "metal": 1.0,
     "color": "#ffffff",
     "side": "front",
     "emissive": null,
@@ -61,7 +62,10 @@
     "emissiveMap": false,
     "map": "tex/flux-gloves-c.webp",
     "alphaTest": null,
-    "transparent": false
+    "transparent": false,
+    "ormAbs": true,
+    "ormMap": "tex/flux-gloves-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },
@@ -78,8 +82,8 @@
    "skinWeight": 1037160,
    "mat": {
     "name": "culturalibre_hero_boots_2",
-    "rough": 0.45,
-    "metal": 0.0,
+    "rough": 0.6,
+    "metal": 1.0,
     "color": "#ffffff",
     "side": "front",
     "emissive": null,
@@ -89,7 +93,10 @@
     "emissiveMap": false,
     "map": "tex/flux-boots-c.webp",
     "alphaTest": null,
-    "transparent": false
+    "transparent": false,
+    "ormAbs": true,
+    "ormMap": "tex/flux-boots-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },

@@ -28,7 +28,6 @@ or painted procedurally in `modules/city-kit.js`, `modules/arena-roof.js` and `m
 | file | source asset | URL | author(s) | licence |
 |---|---|---|---|---|
 | aircon.glb (rusted variant only) | Exterior Aircon Unit | https://polyhaven.com/a/exterior_aircon_unit | Monsta3D | CC0 |
-| fire_escape.glb | Modular Fire Escape | https://polyhaven.com/a/modular_fire_escape | Juniix | CC0 |
 | airduct.glb | Modular Airduct Circular 01 | https://polyhaven.com/a/modular_airduct_circular_01 | Riley Queen | CC0 |
 | utility_box_01.glb | Utility Box 01 | https://polyhaven.com/a/utility_box_01 | James Ray Cock | CC0 |
 | utility_box_02.glb | Utility Box 02 | https://polyhaven.com/a/utility_box_02 | James Ray Cock | CC0 |

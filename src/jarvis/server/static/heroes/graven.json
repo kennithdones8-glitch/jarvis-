@@ -28,12 +28,13 @@
     "emissive": "#ffffff",
     "sheen": 0,
     "clearcoat": 0,
-    "emissiveIntensity": 1.6,
+    "emissiveIntensity": 1.2,
     "emissiveMap": "tex/graven-suit-e.webp",
     "normalMap": "tex/graven-suit-n.webp",
     "normalScale": 1.0,
     "map": "tex/graven-suit-d.webp",
-    "ormMap": "tex/graven-suit-rm.webp"
+    "ormMap": "tex/graven-suit-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },
@@ -50,18 +51,21 @@
    "skinWeight": 1171336,
    "mat": {
     "name": "matcreator_mc-scifi-armor_jupiter7",
-    "rough": 0.35,
-    "metal": 0.85,
+    "rough": 0.6,
+    "metal": 1.0,
     "color": "#ffffff",
     "side": "front",
     "emissive": null,
     "sheen": 0,
-    "clearcoat": 0.4,
+    "clearcoat": 0,
     "emissiveIntensity": 1,
     "emissiveMap": false,
     "map": "tex/graven-armor-c.webp",
     "alphaTest": null,
-    "transparent": false
+    "transparent": false,
+    "ormAbs": true,
+    "ormMap": "tex/graven-armor-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },
@@ -78,8 +82,8 @@
    "skinWeight": 1270356,
    "mat": {
     "name": "culturalibre_minotaur_horns",
-    "rough": 0.4,
-    "metal": 0.2,
+    "rough": 0.6,
+    "metal": 1.0,
     "color": "#ffffff",
     "side": "front",
     "emissive": null,
@@ -89,7 +93,10 @@
     "emissiveMap": false,
     "map": "tex/graven-horns-c.webp",
     "alphaTest": null,
-    "transparent": false
+    "transparent": false,
+    "ormAbs": true,
+    "ormMap": "tex/graven-horns-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   }

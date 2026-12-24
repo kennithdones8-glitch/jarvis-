@@ -60,7 +60,7 @@ def warden(P, N, B, J):
     # thin teal piping down the outside of arms and legs
     ang, _ = limb_angle(P, B, J)
     pipe = line(ang - np.pi / 2, 0.05, 0.04) * (arm | leg)
-    em += pipe[:, None] * glow * 0.5; col = mix(col, glow * 0.35, pipe)
+    em += pipe[:, None] * glow * 0.06; col = mix(col, glow * 0.3, pipe)  # trim, not a light strip: the emblem is the focal glow
     r *= 1 - 0.25 * side
     return col, em, r
 
@@ -74,7 +74,7 @@ def volt(P, N, B, J):
     # circuit lines: stepped lines down the limbs, glowing
     step = np.where(np.mod(tl * 3, 1) < 0.5, 0.35, -0.35)
     circ = line(ang - step, 0.035, 0.03) * arm + line(ang - np.pi / 2 - 0.4, 0.035, 0.03) * leg
-    em += circ[:, None] * glow * 1.0; col = mix(col, glow * 0.6, circ)
+    em += circ[:, None] * glow * 0.15; col = mix(col, glow * 0.5, circ)
     # chest core: a glowing hex cell
     dx, dy = x, y - (c[1] + 0.1)
     ang = np.arctan2(dy, dx); rr = np.hypot(dx, dy)
@@ -98,7 +98,7 @@ def flux(P, N, B, J):
     g = em_m.astype(np.float32); col = mix(col, glow, g); em += g[:, None] * glow * 1.1
     # energy line along the arms
     ang, _ = limb_angle(P, B, J)
-    ln = line(ang, 0.06, 0.04) * arm; em += ln[:, None] * glow * 0.8; col = mix(col, glow * 0.7, ln)
+    ln = line(ang, 0.06, 0.04) * arm; em += ln[:, None] * glow * 0.12; col = mix(col, glow * 0.55, ln)
     return col, em, r
 
 def aerion(P, N, B, J):
@@ -133,7 +133,7 @@ def kitsune(P, N, B, J):
     # one flame-cut on the outer thigh: a tapering orange wedge, plus a thin line down the outer arm
     tri = (np.isin(B, (4, 8)) & (np.abs(ang - np.pi / 2) < (0.55 * (1 - tl)))).astype(np.float32)
     ln = line(ang - np.pi / 2, 0.05, 0.04) * np.isin(B, (2, 3, 6, 7))
-    col = mix(col, orange, np.clip(tri + ln, 0, 1)); em += (tri * 0.2 + ln * 0.4)[:, None] * orange
+    col = mix(col, orange, np.clip(tri + ln, 0, 1)); em += (tri * 0.04 + ln * 0.08)[:, None] * orange
     r *= 1 - 0.2 * sash
     return col, em, r
 
@@ -152,7 +152,7 @@ def graven(P, N, B, J):
                 d = np.linalg.norm(o + rnd - f, axis=1)
                 second = np.where(d < best, best, np.minimum(second, d)); best = np.minimum(best, d)
     crack = line(second - best, 0.03, 0.03) * sstep(0.35, 0.6, h(np.floor(P[:, 1] * 1.2) * 7.1 + np.floor(P[:, 0] * 1.2) * 3.3))
-    col = mix(col, deep, sstep(0.3, 0.6, best)); col = mix(col, vein * 0.6, crack); em += crack[:, None] * vein * 0.9
+    col = mix(col, deep, sstep(0.3, 0.6, best)); col = mix(col, vein * 0.6, crack); em += crack[:, None] * vein * 0.6
     return col, em, r
 
 DESIGNS = {'warden': warden, 'volt': volt, 'flux': flux, 'aerion': aerion, 'kitsune': kitsune, 'graven': graven}

@@ -28,12 +28,13 @@
     "emissive": "#ffffff",
     "sheen": 0.3,
     "clearcoat": 0,
-    "emissiveIntensity": 1.6,
+    "emissiveIntensity": 1.2,
     "emissiveMap": "tex/kitsune-suit-e.webp",
     "normalMap": "tex/kitsune-suit-n.webp",
     "normalScale": 1.0,
     "map": "tex/kitsune-suit-d.webp",
-    "ormMap": "tex/kitsune-suit-rm.webp"
+    "ormMap": "tex/kitsune-suit-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },
@@ -50,8 +51,8 @@
    "skinWeight": 806360,
    "mat": {
     "name": "matcreator_mc-scifi-armor_guardian",
-    "rough": 0.35,
-    "metal": 0.7,
+    "rough": 0.6,
+    "metal": 1.0,
     "color": "#ffffff",
     "side": "front",
     "emissive": null,
@@ -61,7 +62,10 @@
     "emissiveMap": false,
     "map": "tex/kitsune-armor-c.webp",
     "alphaTest": null,
-    "transparent": false
+    "transparent": false,
+    "ormAbs": true,
+    "ormMap": "tex/kitsune-armor-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },
@@ -78,8 +82,8 @@
    "skinWeight": 1335924,
    "mat": {
     "name": "culturalibre_hand_claws",
-    "rough": 0.2,
-    "metal": 0.95,
+    "rough": 0.6,
+    "metal": 1.0,
     "color": "#ffffff",
     "side": "front",
     "emissive": null,
@@ -89,7 +93,10 @@
     "emissiveMap": false,
     "map": "tex/kitsune-claws-c.webp",
     "alphaTest": null,
-    "transparent": false
+    "transparent": false,
+    "ormAbs": true,
+    "ormMap": "tex/kitsune-claws-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   },
@@ -106,8 +113,8 @@
    "skinWeight": 1839228,
    "mat": {
     "name": "culturalibre_hero-heroine_gloves_3",
-    "rough": 0.45,
-    "metal": 0.0,
+    "rough": 0.6,
+    "metal": 1.0,
     "color": "#ffffff",
     "side": "front",
     "emissive": null,
@@ -117,7 +124,10 @@
     "emissiveMap": false,
     "map": "tex/kitsune-gloves-c.webp",
     "alphaTest": null,
-    "transparent": false
+    "transparent": false,
+    "ormAbs": true,
+    "ormMap": "tex/kitsune-gloves-rm.webp",
+    "ao": 1.0
    },
    "fmt": "h"
   }

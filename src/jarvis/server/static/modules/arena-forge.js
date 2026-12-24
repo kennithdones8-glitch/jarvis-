@@ -1006,6 +1006,6 @@ export function build(ctx) {
     group, key, front, rims, fog, planet, ring, envScene, tick, dispose, setReflectorScale, ready,
     exposure: 1.0,
     envIntensity: 0.9,
-    bloom: { strength: 0.38, radius: 0.42, threshold: 0.86 },
+    bloom: { strength: 0.36, radius: 0.42, threshold: 1.05 },
   };
 }
