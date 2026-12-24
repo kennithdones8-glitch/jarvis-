@@ -60,7 +60,7 @@ def test_the_body_meshes_are_whole_and_credited():
     assert set(meta["variants"]) == {"hero", "brute", "youth", "female"}
 
 
-MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d", "outfits", "clips3d")
+MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim3d", "outfits", "clips3d", "gear3d")
 
 
 def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(dash):
@@ -85,6 +85,9 @@ def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(da
         elif name == "clips3d":  # the clip driver reads only the game's own assets/anim folder
             assert fetches and all(re.match(r"new URL\('clips\.(json|bin)', BASE", f) for f in fetches), fetches
             assert "new URL('../assets/anim/', import.meta.url)" in code
+        elif name == "gear3d":  # hero gear: no fetch; GLTFLoader reads only the game's own assets/heroes-gear folder
+            assert not fetches, fetches
+            assert re.findall(r"new URL\(([^)]*)\)", code) == ["`../assets/heroes-gear/${id}.glb`, import.meta.url"]
         elif name == "city-kit":  # the city kit reads only the game's own assets/arena-city folder
             assert fetches == ["BASE + 'models/' + name + '.glb'"], fetches
             assert "const BASE = new URL('../assets/arena-city/', import.meta.url).href;" in code
@@ -142,6 +145,18 @@ def test_city_arena_assets_are_served_only_by_exact_name(dash):
         assert name.rsplit("/", 1)[1].split("_")[0] in credits or name.startswith("tex/"), name
     for bad in ("/static/assets/arena-city/CREDITS.md", "/static/assets/arena-city/../../app.py",
                 "/static/assets/arena-city/tex/x.png", "/static/assets/arena-city/models/../tex/floor_d.webp"):
+        assert call(d, bad)[0] == 404
+
+
+def test_hero_gear_models_are_served_only_by_exact_name(dash):
+    d, *_ = dash
+    folder = STATIC / "assets" / "heroes-gear"
+    assert "original" in (folder / "CREDITS.md").read_text()
+    for name in ("volt", "kitsune", "graven", "rocks"):
+        assert (folder / f"{name}.glb").is_file()
+        assert call(d, f"/static/assets/heroes-gear/{name}.glb")[0] == 200
+        assert call(d, f"/static/assets/heroes-gear/{name}.glb", cookie=False)[0] == 401
+    for bad in ("/static/assets/heroes-gear/CREDITS.md", "/static/assets/heroes-gear/warden.glb", "/static/assets/heroes-gear/../anim/clips.bin"):
         assert call(d, bad)[0] == 404
 
 

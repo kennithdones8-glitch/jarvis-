@@ -63,7 +63,9 @@
     "ormAbs": true,
     "ormMap": "tex/volt-armor-rm.webp",
     "ao": 1.0,
-    "map": "tex/volt-armor-c.webp"
+    "map": "tex/volt-armor-c.webp",
+    "normalMap": "tex/volt-armor-n.webp",
+    "normalScale": 1.0
    },
    "fmt": "h"
   },

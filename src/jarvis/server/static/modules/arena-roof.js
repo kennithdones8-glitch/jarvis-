@@ -127,7 +127,7 @@ export function build(ctx) {
   }
   tick(1000, 0);
   return {
-    group, key, front, rims, rimColors: ['#6fb6ff', '#ffab5c'], kicker: 1.15, fill: 0.32,
+    group, key, front, rims, rimColors: ['#6fb6ff', '#ffab5c'], kicker: 1.15, fill: 0.42,
     fog: new T.FogExp2(col(FOG).getHex(), 0.000075), exposure: 1.0,
     bloom: bloomRef, envScene: city.envScene, envIntensity: 0.5, ao: 0.6, dof: 1,
     tick, dispose, ready, setReflectorScale: city.setReflectorScale, isReady: () => shown, waiting: city.waiting,

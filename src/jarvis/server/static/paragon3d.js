@@ -7,6 +7,7 @@ import { createVFX } from './modules/vfx3d.js';
 import * as Anim from './modules/anim3d.js';
 import * as Clips from './modules/clips3d.js'; // [anim2] baked mocap + hand-keyed clips, time-warped to the engine
 import { loadOutfits, buildOutfit, skinMaterial, addRim, RIM } from './modules/outfits.js'; // [outfits] modelled clothing and armour
+import { loadGear, attachGear, rockVariants } from './modules/gear3d.js'; // [gear] modelled helmets, mask, ears, hair cards, stones
 import { build as buildForgeArena } from './modules/arena-forge.js';
 import { build as buildNeonArena } from './modules/arena-neon.js';
 import { build as buildRoofArena } from './modules/arena-roof.js';
@@ -48,6 +49,8 @@ const BODY = R ? await (async () => {
 })() : null;
 // [outfits] modelled clothing/armour per hero (falls back to the painted costume when a hero has none)
 const OUTFITS = BODY ? await loadOutfits(T, import.meta.url) : {};
+// [gear] modelled head gear and Graven's stones (assets/heroes-gear/*.glb); absent files keep the painted heads
+const GEAR = BODY ? await loadGear(T) : {};
 if (R) init();
 
 function init() {
@@ -98,6 +101,12 @@ BRUSHED.wrapS = BRUSHED.wrapT = T.RepeatWrapping;
 
 // ------------------------------------------------------------------ hero materials
 const DES = A.DESIGN;
+// [gear] cape lining: darker than the cape, nudged toward the hero's accent so it reads against the outer cloth
+function capeLining(D, m) {
+  const c = col(D.cape || D.accent).lerp(col(D.accent), 0.1).multiplyScalar(0.6);
+  const l = m.cape.clone(); l.color = c; l.side = T.DoubleSide; l.sheenColor = c.clone().lerp(col('#ffffff'), 0.2).multiplyScalar(0.5); l.roughness = 0.85;
+  m.mats.push(l); return l;
+}
 function heroMats(f, human = false) {
   const D = A.palette(f), id = f.id, armor = !!D.armor;
   const mats = [];
@@ -255,7 +264,7 @@ const GLSL_COMMON = `
 uniform vec3 uC[10]; uniform float uRg[10]; uniform float uMt[10];
 uniform vec3 uSh, uEl, uWr, uHp, uKn, uAn, uEye, uHC; uniform float uCh, uK, uFlash, uGlow, uTime;
 varying vec3 vR; flat varying float vPart; varying vec4 vPW; varying float vLg;
-uniform vec4 uHair; uniform vec3 uNk;
+uniform vec4 uHair; uniform vec3 uNk; uniform float uGearHead;
 float aa(float d, float w) { float f = fwidth(d) + 1e-5; return 1. - smoothstep(w - f, w + f, abs(d)); }
 float sg(vec3 p, vec3 a, vec3 b) { vec3 ab = b - a; return dot(p - a, ab) / dot(ab, ab); }
 float hsh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -368,6 +377,7 @@ function costumeMaterial(id, D, joints, k, opts) {
     uFlash: { value: 0 }, uGlow: { value: 2.2 }, uTime: { value: 0 },
     uNk: { value: J.neck },
     uHair: { value: new T.Vector4(0, J.headBase.y - 0.15, 0, id === 'aerion' || id === 'flux' ? 1 : 0) },
+    uGearHead: { value: opts.gearHead ? 1 : 0 }, // [gear] a modelled helmet/mask covers the head: paint it as the dark under-layer
   };
   const m = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.25, sheen: 1, sheenRoughness: 0.45, sheenColor: col('#ffffff') }); // [PIPELINE] per-zone values set in costumeShaderPatch
   m.userData.u = u;
@@ -405,6 +415,7 @@ function costumeMaterial(id, D, joints, k, opts) {
     if (pt == 17) E += vec3(.08);
   } else {
     ${COSTUME[id] || ''}
+    if (HEAD && uGearHead > .5) { z = 2; S = 0.; E = vec3(0.); Hh = 0.; }
   }
   vec3 tc = vec3(1.);
   if (HEAD && uHair.w > 0.) { float hy = p.y - uEye.y;
@@ -451,7 +462,7 @@ const ZONE_ROUGH = { // [PIPELINE] retuned: matte fabric (sheen), satin armour (
 // accessory geometry for one hero, in rest-pose body space (already scaled by k).
 // Shells are fitted to the body surface and keep the body's skin weights, so armour bends with the body.
 // Every entry comes back with skinIndex, skinWeight and part attributes set.
-function heroGear(id, J, k, body) {
+function heroGear(id, J, k, body, skip = null) {
   const out = [];
   const tag = (g, si, sw, part) => {
     for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
@@ -574,10 +585,10 @@ function heroGear(id, J, k, body) {
     }
     const earO = plate([[-0.2, 0], [0.18, 0], [0.02, 0.72]], 0.06), earI = plate([[-0.11, 0.05], [0.1, 0.05], [0.01, 0.5]], 0.03, 0.01);
     // [anim3d] ears on bone 15, ponytail on the two-bone chain 13-14 (springs in modules/anim3d.js)
-    for (const z of [1, -1]) { rigid(at(earO, V(HC.x - 0.05, top.y - 0.18, z * 0.4), [1, 1, 1], [z * -0.18, 0, 0.08]), 15, 19); rigid(at(earI, V(HC.x - 0.02, top.y - 0.16, z * 0.44), [1, 1, 1], [z * -0.18, 0, 0.08]), 15, 23); }
-    { const pt = taper([V(HC.x - 0.7, J.headBase.y + 0.45, 0), V(HC.x - 1.05, J.headBase.y + 0.1, 0), V(HC.x - 1.1, J.headBase.y - 0.6, 0.05), V(HC.x - 0.95, J.headBase.y - 1.5, 0.1)].map(v => v.multiplyScalar(k)), 0.2 * k, 0.04 * k);
+    if (!skip || !skip.has('ear')) for (const z of [1, -1]) { rigid(at(earO, V(HC.x - 0.05, top.y - 0.18, z * 0.4), [1, 1, 1], [z * -0.18, 0, 0.08]), 15, 19); rigid(at(earI, V(HC.x - 0.02, top.y - 0.16, z * 0.44), [1, 1, 1], [z * -0.18, 0, 0.08]), 15, 23); }
+    if (!skip || !skip.has('pony')) { const pt = taper([V(HC.x - 0.7, J.headBase.y + 0.45, 0), V(HC.x - 1.05, J.headBase.y + 0.1, 0), V(HC.x - 1.1, J.headBase.y - 0.6, 0.05), V(HC.x - 0.95, J.headBase.y - 1.5, 0.1)].map(v => v.multiplyScalar(k)), 0.2 * k, 0.04 * k);
       const [si, sw] = Anim.chainWeights(pt, 13, 14, (J.headBase.y + 0.1) * k, (J.headBase.y - 0.6) * k); tag(pt, si, sw, 12); }
-    rigid(at(new T.TorusGeometry(0.17, 0.05, 8, 16), V(HC.x - 0.82, J.headBase.y + 0.38, 0), [1, 1, 1], [0, Math.PI / 2, 0.6]), 13, 23);
+    if (!skip || !skip.has('pony')) rigid(at(new T.TorusGeometry(0.17, 0.05, 8, 16), V(HC.x - 0.82, J.headBase.y + 0.38, 0), [1, 1, 1], [0, Math.PI / 2, 0.6]), 13, 23);
   }
   if (id === 'flailo-crown') { // [outfits] Flailo's crown of vinyl flaps (the air-dancer top), on the head bone
     for (let i = 0; i < 9; i++) {
@@ -600,6 +611,8 @@ const ROCK_GEO = [0, 1, 2].map((seed) => {
   g.computeVertexNormals(); g.userData.own = false; return g; // faceted (flat shaded), shared: never disposed per hero
 });
 const ROCK_MAT = new T.MeshStandardMaterial({ color: col('#3a3046'), roughness: 0.78, metalness: 0.1, emissive: col('#9b4dff'), emissiveIntensity: 0.35, flatShading: true });
+const ROCKS = rockVariants(T, GEAR.rocks); // [gear] sculpted stones with glowing cracks: [geometry, material] x3
+const stone = (i) => ROCKS ? mesh(ROCKS[i % ROCKS.length][0], ROCKS[i % ROCKS.length][1], true) : mesh(ROCK_GEO[i % ROCK_GEO.length], ROCK_MAT, true);
 
 class Hero {
   constructor(f) {
@@ -617,9 +630,9 @@ class Hero {
       const m = this.m, g = this.g;
       if (this.id === 'volt') { this.hglow = [mesh(SPH, m.glow, false), mesh(SPH, m.glow, false)]; this.hglow.forEach(o => g.add(o)); }
       if (this.id === 'kitsune') { this.blade = mesh(BOX, m.blade); g.add(this.blade); this.scarf = this.ribbon(6, 2, m.belt); }
-      if (this.id === 'graven') { this.stones = []; for (let i = 0; i < 5; i++) { const o = mesh(ROCK_GEO[i % ROCK_GEO.length], ROCK_MAT, true); g.add(o); this.stones.push(o); } }
+      if (this.id === 'graven') { this.stones = []; for (let i = 0; i < 5; i++) { const o = stone(i); g.add(o); this.stones.push(o); } }
       if (this.id === 'flux') { this.rocks = []; for (let i = 0; i < 6; i++) { const o = mesh(DODE, m.rock); g.add(o); this.rocks.push(o); } }
-      if (D.cape) this.cape = this.ribbon(15, 13, m.cape);
+      if (D.cape) this.cape = this.ribbon(15, 13, m.cape, capeLining(D, m)); // [gear] two-layer cape with a hem
       this.aura = new T.PointLight(col(D.accent), 0, 420, 2); g.add(this.aura);
       return;
     }
@@ -708,12 +721,13 @@ class Hero {
     // extras
     if (this.id === 'volt') { this.hglow = [mesh(SPH, m.glow, false), mesh(SPH, m.glow, false)]; this.hglow.forEach(o => g.add(o)); }
     if (this.id === 'kitsune') { this.blade = mesh(BOX, m.blade); g.add(this.blade); this.scarf = this.ribbon(6, 2, m.belt); }
-    if (this.id === 'graven') { this.stones = []; for (let i = 0; i < 5; i++) { const o = mesh(ROCK_GEO[i % ROCK_GEO.length], ROCK_MAT, true); g.add(o); this.stones.push(o); } }
+    if (this.id === 'graven') { this.stones = []; for (let i = 0; i < 5; i++) { const o = stone(i); g.add(o); this.stones.push(o); } }
     if (this.id === 'flux') { this.rocks = []; for (let i = 0; i < 6; i++) { const o = mesh(DODE, m.rock); g.add(o); this.rocks.push(o); } }
-    if (D.cape) this.cape = this.ribbon(8, 9, m.cape);
+    if (D.cape) this.cape = this.ribbon(8, 9, m.cape, capeLining(D, m));
     this.aura = new T.PointLight(col(D.accent), 0, 420, 2); g.add(this.aura);
   }
-  ribbon(rows, cols, mat) {
+  ribbon(rows, cols, mat, lining = null) {
+    if (lining) return this.thickRibbon(rows, cols, mat, lining);
     const geo = new T.BufferGeometry();
     const pos = new Float32Array(rows * cols * 3), uv = new Float32Array(rows * cols * 2), idx = [];
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { uv[(i * cols + j) * 2] = j / (cols - 1); uv[(i * cols + j) * 2 + 1] = i / (rows - 1); }
@@ -882,7 +896,8 @@ class Hero {
     const merged = geos.length > 1 ? T.mergeGeometries(geos) : body;
     merged.morphTargetsRelative = true; // mergeGeometries drops this flag; without it the hand morph collapses the body
     const [rg, mt] = ZONE_ROUGH[ck];
-    const mat = this.cmat = costumeMaterial(ck, D, J0, k, { rough: rg, metal: mt, clearcoat: (id === 'volt' || id === 'graven') ? 0.6 : id === 'warden' ? 0.2 : 0, sheen: (id === 'aerion' || id === 'flux' || id === 'kitsune') ? 0.5 : 0.15 });
+    const GS = OF && !this.beast ? GEAR[id] || null : null; // [gear]
+    const mat = this.cmat = costumeMaterial(ck, D, J0, k, { gearHead: !!(GS && OF.costumeHead), rough: rg, metal: mt, clearcoat: (id === 'volt' || id === 'graven') ? 0.6 : id === 'warden' ? 0.2 : 0, sheen: (id === 'aerion' || id === 'flux' || id === 'kitsune') ? 0.5 : 0.15 });
     this.m.mats.push(mat);
     if (OF && OF.bodyUV) merged.setAttribute('uv', new T.BufferAttribute(OF.bodyUV, 2)); // [outfits]
     if (OF && OF.bodyColor) merged.setAttribute('color', new T.BufferAttribute(OF.bodyColor, 4, true));
@@ -908,8 +923,13 @@ class Hero {
     this.rig = new T.Group(); this.rig.add(sm); this.g.add(this.rig);
     sm.updateMatrixWorld(true); sm.bind(new T.Skeleton(bones));
     if (OF) { this.outfit = buildOutfit(T, OF, k, sm.skeleton, sm.bindMatrix, this.rig); this.m.mats.push(...this.outfit.mats); } // [outfits]
+    if (GS) { // [gear] modelled helmet / mask / ears / hair cards on the head, ear and ponytail bones
+      this.gear = attachGear(T, GS, { k, J, skeleton: sm.skeleton, bindMatrix: sm.bindMatrix, parent: this.rig, Anim });
+      this.m.mats.push(...this.gear.mats);
+      if (this.outfit) for (const o of this.outfit.meshes) if (GS.hides.some(h => o.name === 'outfit-' + h)) o.visible = false; // e.g. Graven's old horns
+    }
     if (OF && OF.gear) { // [outfits] selected painted gear pieces kept on top of the outfit (e.g. Kitsune's sprung ponytail)
-      const gg = heroGear(OF.gear, J0, k, { pos, nrm: body.attributes.normal.array });
+      const gg = heroGear(OF.gear, J0, k, { pos, nrm: body.attributes.normal.array }, this.gear ? this.gear.has : null);
       if (gg.length) { const gm = gg.length > 1 ? T.mergeGeometries(gg) : gg[0]; const gs = new T.SkinnedMesh(gm, mat); gs.castShadow = true; gs.frustumCulled = false; this.rig.add(gs); gs.bind(sm.skeleton, sm.bindMatrix); }
     }
     // feet on the ground in the idle pose
@@ -1024,13 +1044,52 @@ class Hero {
     this.feet = [Wd(P[1].an), Wd(P[2].an)]; // anchors for kick trails
     Anim.snapshot(this.anim, this);
   }
+  // [gear] cape with thickness: an outer sheet (cape colour), a lining sheet (darker) and a hem strip joining their
+  // edges. drapeCape still writes the centre sheet into userData.base; thicken() offsets it along its normals.
+  thickRibbon(rows, cols, mat, lining) {
+    const base = new T.BufferGeometry(), idx = [];
+    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < cols - 1; j++) { const a = i * cols + j, b = a + 1, c = a + cols, d = c + 1; idx.push(a, c, b, b, c, d); }
+    base.setIndex(idx); base.setAttribute('position', new T.BufferAttribute(new Float32Array(rows * cols * 3), 3));
+    const ring = []; // boundary loop: left column down, bottom row across, right column up, top row back
+    for (let i = 0; i < rows; i++) ring.push(i * cols);
+    for (let j = 1; j < cols; j++) ring.push((rows - 1) * cols + j);
+    for (let i = rows - 2; i >= 0; i--) ring.push(i * cols + cols - 1);
+    for (let j = cols - 2; j > 0; j--) ring.push(j);
+    const n = rows * cols, nr = ring.length, geo = new T.BufferGeometry(), gi = [];
+    const uv = new Float32Array((2 * n + 2 * nr) * 2);
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) for (const o of [0, n]) { uv[(o + i * cols + j) * 2] = j / (cols - 1); uv[(o + i * cols + j) * 2 + 1] = i / (rows - 1); }
+    for (const t of idx) gi.push(t); // outer sheet
+    for (let t = 0; t < idx.length; t += 3) gi.push(n + idx[t], n + idx[t + 2], n + idx[t + 1]); // lining, reversed
+    const outerCount = gi.length / 2;
+    const r0 = 2 * n;
+    for (let k = 0; k < nr; k++) { const a = r0 + k, b = r0 + (k + 1) % nr, c = r0 + nr + k, d = r0 + nr + (k + 1) % nr; gi.push(a, b, c, b, d, c); }
+    geo.setIndex(gi); geo.setAttribute('position', new T.BufferAttribute(new Float32Array((2 * n + 2 * nr) * 3), 3)); geo.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    geo.addGroup(0, outerCount, 0); geo.addGroup(outerCount, outerCount, 1); geo.addGroup(2 * outerCount, gi.length - 2 * outerCount, 0);
+    const o = mesh(geo, [mat, lining]); o.frustumCulled = false; this.g.add(o);
+    o.userData = { rows, cols, base, ring, thick: true };
+    return o;
+  }
+  thicken(o, h) {
+    const { base, ring, rows, cols } = o.userData, n = rows * cols, nr = ring.length;
+    base.computeVertexNormals();
+    const bp = base.attributes.position.array, bn = base.attributes.normal.array, P = o.geometry.attributes.position.array;
+    // orient: the outer sheet is the side facing away from the body (normal along "back" at the middle of the cape)
+    const mid = ((rows >> 1) * cols + (cols >> 1)) * 3, back = this.capeBack || 1;
+    const sg = (bn[mid] * back) >= 0 ? 1 : -1, hh = h * 0.5;
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) {
+      const p = bp[i * 3 + c], d = bn[i * 3 + c] * sg * hh;
+      P[i * 3 + c] = p + d; P[(n + i) * 3 + c] = p - d;
+    }
+    for (let k = 0; k < nr; k++) for (let c = 0; c < 3; c++) { const v = ring[k]; P[(2 * n + k) * 3 + c] = P[v * 3 + c]; P[(2 * n + nr + k) * 3 + c] = P[(n + v) * 3 + c]; }
+    o.geometry.attributes.position.needsUpdate = true; o.geometry.computeVertexNormals(); o.geometry.computeBoundingSphere();
+  }
   drapeCape(f, sk, ox, oy, F, U, Sd, depth, width, anchor) {
     const s = this.s, face = f.face, id = this.id;
     const n = 8, len = 16.5 * s;
     const anc = [ox + sk.nk[0] - 7 * s * face, oy + sk.nk[1] + 5 * s];
     const pts = A.cloth(f, anc, n, len), m = pts.length;
-    const o = this.cape, { rows, cols } = o.userData, pos = o.geometry.attributes.position.array;
-    const back = V(-face, 0, 0);
+    const o = this.cape, { rows, cols } = o.userData, pos = (o.userData.base || o.geometry).attributes.position.array;
+    const back = V(-face, 0, 0); this.capeBack = -face;
     // the engine's cloth chain gives the centre line; smooth it and hang it from the 3D neck
     const cr = (a, b, c, d, t) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
     const at = (u) => { const i = Math.min(m - 2, Math.floor(u)), t = u - i, q = (j) => pts[Math.max(0, Math.min(m - 1, j))];
@@ -1053,6 +1112,7 @@ class Hero {
         pos[(i * cols + j) * 3] = p.x; pos[(i * cols + j) * 3 + 1] = p.y; pos[(i * cols + j) * 3 + 2] = p.z;
       }
     }
+    if (o.userData.thick) { this.thicken(o, this.k ? 0.14 * this.k : 1.4 * s); return; } // [gear]
     o.geometry.attributes.position.needsUpdate = true; o.geometry.computeVertexNormals(); o.geometry.computeBoundingSphere();
   }
   drapeScarf(f, sk, ox, oy) {
@@ -1088,7 +1148,7 @@ const GRADES = {
 };
 const STAGE_PIPE = [
   Object.assign({ id: 'roof', fill: 0.34, rimStrength: 3.4, kicker: 1.15, rimColors: ['#6fb6ff', '#ffab5c'], grade: GRADES.roof, contact: { color: '#0a0c12', opacity: 0.6 } }, stages[0].userData.arena),
-  Object.assign({ id: 'forge', fill: 0.32, rimStrength: 4.0, kicker: 1.2, rimColors: ['#ff8a3c', '#6aa8ff'], grade: GRADES.forge, contact: { color: '#04060c', opacity: 0.66 } }, stages[1].userData.arena),
+  Object.assign({ id: 'forge', fill: 0.42, rimStrength: 4.0, kicker: 1.2, rimColors: ['#ff8a3c', '#6aa8ff'], grade: GRADES.forge, contact: { color: '#04060c', opacity: 0.66 } }, stages[1].userData.arena),
   Object.assign({ id: 'neon', fill: 0.5, rimStrength: 4.4, kicker: 1.1, grade: GRADES.neon, contact: { color: '#06040a', opacity: 0.7 } }, stages[2].userData.arena),
 ];
 

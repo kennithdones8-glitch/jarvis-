@@ -931,7 +931,7 @@ export function createCity(ctx, mode = 'night') {
     signAt('noodle', at(1560, 300, zs), 250, 84, 'm', { depth: 18 });
     signAt('clash', at(-760, 300, zs), 300, 98, 'v', { depth: 22 });
     signAt('bill', at(-420, 470, zs + 6), 520, 240, 'a', { depth: 26 });
-    signAt('exit', at(1000, 230, -1195), 60, 30, 'g', { depth: 10, tubeR: 1.2 });  // deep in the alley
+    signAt('exit', at(1235, 200, -1195), 60, 30, 'g', { depth: 10, tubeR: 1.2 });  // deep in the alley, off the fighters' centre line
     signAt('ramen', at(-1060, 300, zs), 400, 100, 'c', { depth: 22 });
     B.neon_c.cyl([1708, 330, -552], [1708, 1040, -552], 2.4, 6, false);           // edge strip on the right block
     B.neon_m.cyl([852, 330, -552], [852, 1340, -552], 2.4, 6, false);             // and on the left block's alley corner

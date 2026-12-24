@@ -65,7 +65,9 @@
     "transparent": false,
     "ormAbs": true,
     "ormMap": "tex/graven-armor-rm.webp",
-    "ao": 1.0
+    "ao": 1.0,
+    "normalMap": "tex/graven-armor-n.webp",
+    "normalScale": 1.0
    },
    "fmt": "h"
   },
@@ -96,7 +98,9 @@
     "transparent": false,
     "ormAbs": true,
     "ormMap": "tex/graven-horns-rm.webp",
-    "ao": 1.0
+    "ao": 1.0,
+    "normalMap": "tex/graven-horns-n.webp",
+    "normalScale": 1.0
    },
    "fmt": "h"
   }
