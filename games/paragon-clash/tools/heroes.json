@@ -143,7 +143,8 @@
  "flux": {
   "body": "youth",
   "skin": {
-   "asset": "skins/young_african_male"
+   "asset": "skins/young_african_male",
+   "tex": 2048
   },
   "layers": [
    {
@@ -234,7 +235,8 @@
  "aerion": {
   "body": "hero",
   "skin": {
-   "asset": "skins/young_caucasian_male2"
+   "asset": "skins/young_caucasian_male2",
+   "tex": 2048
   },
   "cape": true,
   "layers": [

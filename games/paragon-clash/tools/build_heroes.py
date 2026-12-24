@@ -318,7 +318,7 @@ def build_layer(hero, spec, P, delete):
         m['normalMap'] = save_webp(load_img(f"{folder_tex}/{os.path.basename(mat['normalmapTexture'])}", size).convert('RGB'), tag + '-n', 90)
         m['normalScale'] = spec.get('normalScale', float(mat.get('normalmapIntensity', 1)))
     if spec.get('design'):
-        S = spec.get('tex', 1024); bp, bn, bb = _bake
+        S = spec.get('design_tex', 2048); bp, bn, bb = _bake
         vpos = np.array([bp[k[0]] for k in key]); vnr = np.array([bn[k[0]] for k in key]); vbn = np.array([bb[k[0]] for k in key])
         J = {'chest': B['head'](P, 'spine02'), 'neck': B['head'](P, 'neck01'), 'pelvis': (B['head'](P, 'upperleg01.R') + B['head'](P, 'upperleg01.L')) / 2}
         hd = B['head']

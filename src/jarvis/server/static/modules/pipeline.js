@@ -16,9 +16,9 @@
 const QKEY = 'pc3d-quality';
 const PRESETS = {
   //        pixel ratio cap, MSAA samples, shadow map, bloom, reflector scale, contact shadows
-  low:    { pr: 1.0, samples: 0, shadow: 1024, bloom: false, refl: 0.35, fxaa: true, sharp: 0.35 },
-  medium: { pr: 1.5, samples: 2, shadow: 1024, bloom: true, refl: 0.5, fxaa: false, sharp: 0.55 },
-  high:   { pr: 2.0, samples: 4, shadow: 2048, bloom: true, refl: 1.0, fxaa: false, sharp: 0.7 },
+  low:    { pr: 1.0, samples: 0, shadow: 1024, bloom: false, refl: 0.35, fxaa: true, sharp: 0.35, ao: 0, dof: 0 },
+  medium: { pr: 1.5, samples: 2, shadow: 1024, bloom: true, refl: 0.5, fxaa: false, sharp: 0.55, ao: 8, dof: 10 },
+  high:   { pr: 2.0, samples: 4, shadow: 2048, bloom: true, refl: 1.0, fxaa: false, sharp: 0.7, ao: 12, dof: 16 },
 };
 const TIERS = ['low', 'medium', 'high'];
 
@@ -123,6 +123,55 @@ void main() {
   gl_FragColor = vec4(c, src.a);
 }`;
 
+// cinema pass (HDR, before bloom): depth-only ambient occlusion + background depth of field.
+// Reads the scene colour and the depth buffer the main render already wrote: one extra full-screen pass, no scene re-render.
+const CINEMA_FRAG = `
+precision highp float;
+uniform sampler2D tDiffuse, tDepth;
+uniform vec2 uTexel, uTanFov;
+uniform float uNear, uFar, uFocus, uAO, uAORad, uDof, uDofPx;
+varying vec2 vUv;
+float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
+vec3 viewPos(vec2 uv) { float z = viewZ(texture2D(tDepth, uv).r); return vec3((uv * 2. - 1.) * uTanFov * z, -z); }
+const float GA = 2.39996323;
+void main() {
+  vec4 col = texture2D(tDiffuse, vUv);
+  float d0 = texture2D(tDepth, vUv).r;
+  if (d0 >= 0.99999) { gl_FragColor = col; return; } // sky
+  vec3 P = viewPos(vUv), N = normalize(cross(dFdx(P), dFdy(P)));
+  float z = -P.z;
+  #ifdef AO_SAMPLES
+  { // scalable ambient occlusion: contact darkening in creases, under arms, where feet meet the floor
+    float rPx = uAORad / (z * uTanFov.y) * .5 / uTexel.y, occ = 0., spin = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.283;
+    for (int i = 0; i < AO_SAMPLES; i++) {
+      float t = (float(i) + .5) / float(AO_SAMPLES), a = float(i) * GA + spin;
+      vec2 o = vec2(cos(a), sin(a)) * t * rPx * uTexel;
+      vec3 v = viewPos(vUv + o) - P; float vv = dot(v, v);
+      occ += max(0., dot(v, N) - .015 * z) / (vv + .01 * uAORad * uAORad) * max(0., 1. - vv / (uAORad * uAORad * 1.4));
+    }
+    occ = clamp(occ * uAORad * 2. / float(AO_SAMPLES), 0., 1.);
+    col.rgb *= 1. - uAO * occ;
+  }
+  #endif
+  #ifdef DOF_SAMPLES
+  { // background depth of field: everything behind the fight plane softens with distance; fighters stay sharp
+    float coc = clamp((z - uFocus * 1.08) / (uFocus * 1.6), 0., 1.) * uDof;
+    if (coc > .02) {
+      vec3 acc = col.rgb; float wsum = 1.;
+      for (int i = 0; i < DOF_SAMPLES; i++) {
+        float t = sqrt((float(i) + .5) / float(DOF_SAMPLES)), a = float(i) * GA;
+        vec2 uv = vUv + vec2(cos(a), sin(a)) * t * coc * uDofPx * uTexel;
+        float zs = viewZ(texture2D(tDepth, uv).r), cs = clamp((zs - uFocus * 1.08) / (uFocus * 1.6), 0., 1.) * uDof;
+        float w = clamp(cs / coc * 1.5, 0., 1.); // nearer, sharper samples (the fighters) do not bleed into the blur
+        acc += texture2D(tDiffuse, uv).rgb * w; wsum += w;
+      }
+      col.rgb = acc / wsum;
+    }
+  }
+  #endif
+  gl_FragColor = col;
+}`;
+
 // snapshot pass: tone map + sRGB + un-premultiply (portraits keep straight alpha for drawImage)
 const SNAP_FRAG = `
 precision highp float;
@@ -177,8 +226,20 @@ export function createPipeline(ctx) {
   // The chain renders into readBuffer only (RenderPass and bloom do not swap; the last pass goes to the screen),
   // so the second target never gets allocated. It must not be multisampled in case a pass that swaps is added.
   composer.renderTarget1.samples = 0;
+  const sceneDepth = composer.renderTarget2.depthTexture = new T.DepthTexture(4, 4); sceneDepth.type = T.UnsignedIntType; // the composer renders the scene into its read buffer (renderTarget2)
   const renderPass = new T.RenderPass(scene, cam);
   composer.addPass(renderPass);
+  const cinema = new T.ShaderPass({ uniforms: {
+    tDiffuse: { value: null }, tDepth: { value: sceneDepth }, uTexel: { value: new T.Vector2(1 / 1280, 1 / 720) }, uTanFov: { value: new T.Vector2(1, 1) },
+    uNear: { value: cam.near }, uFar: { value: cam.far }, uFocus: { value: 1000 }, uAO: { value: 0.55 }, uAORad: { value: 26 }, uDof: { value: 1 }, uDofPx: { value: 7 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: CINEMA_FRAG, defines: { AO_SAMPLES: 12, DOF_SAMPLES: 16 } });
+  cinema.material.extensions = { derivatives: true };
+  composer.addPass(cinema); window.__cinema = cinema; // test hook (perf comparisons)
+  const cineDefs = (ao, dof) => { const d = cinema.material.defines, k = (ao || 0) + ':' + (dof || 0);
+    if (cinema.userData === k) return; cinema.userData = k;
+    delete d.AO_SAMPLES; delete d.DOF_SAMPLES; if (ao) d.AO_SAMPLES = ao; if (dof) d.DOF_SAMPLES = dof;
+    cinema.enabled = !!(ao || dof); cinema.material.needsUpdate = true; };
   const bloom = new T.UnrealBloomPass(new T.Vector2(256, 256), 0.4, 0.45, 1.15);
   composer.addPass(bloom);
   const out = new T.OutputPass();
@@ -395,9 +456,11 @@ export function createPipeline(ctx) {
     setFXAA(samples === 0);
     out.material.uniforms.uSharp.value = P.sharp ?? 0.5;
     bloom.enabled = P.bloom;
+    cineDefs(P.ao, P.dof);
     R.setPixelRatio(effectivePR());
     if (cssW) { R.setSize(cssW, cssH, false); composer.setPixelRatio(R.getPixelRatio()); composer.setSize(cssW, cssH); }
     out.uniforms.uTexel.value.set(1 / Math.max(1, cssW * R.getPixelRatio()), 1 / Math.max(1, cssH * R.getPixelRatio()));
+    cinema.uniforms.uTexel.value.copy(out.uniforms.uTexel.value); cinema.uniforms.uDofPx.value = 7 * Math.max(1, cssH * R.getPixelRatio()) / 720;
     applyShadowSize();
     stage?.setReflectorScale?.(P.refl * (quality === 'auto' ? Math.min(1, prScale + 0.15) : 1));
   }
@@ -438,6 +501,11 @@ export function createPipeline(ctx) {
     govern(now);
     out.uniforms.uTime.value = (now * 0.001) % 1000;
     out.uniforms.uAspect.value = cssW && cssH ? cssW / cssH : 16 / 9;
+    if (cinema.enabled) { // focus on the fight plane (z = 0); the camera looks roughly down -z
+      const u = cinema.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = Math.max(50, cam.position.z);
+      const ty = Math.tan(cam.fov * Math.PI / 360); u.uTanFov.value.set(ty * cam.aspect, ty);
+      u.uDof.value = stage?.dof ?? 1; u.uAO.value = stage?.ao ?? 0.55;
+    }
     R.info.reset();
     composer.render();
     st.frames++; st.renderMs = performance.now() - now;
@@ -504,7 +572,7 @@ export function createPipeline(ctx) {
   }
   function dispose() {
     canvas.removeEventListener('webglcontextlost', onLost);
-    rt.dispose(); composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); bloom.dispose(); out.dispose();
+    rt.dispose(); composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); sceneDepth.dispose(); cinema.dispose(); bloom.dispose(); out.dispose();
     envCache.forEach(t => t.dispose()); envCache.clear(); pmrem.dispose();
     blobs.forEach(b => b.material.dispose()); blobGeo.dispose(); blobTex.dispose(); scene.remove(blobGroup);
     scene.remove(fill); scene.remove(fill.target); rimSpots.forEach(l => { scene.remove(l); scene.remove(l.target); });

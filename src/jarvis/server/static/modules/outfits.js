@@ -74,6 +74,12 @@ function layerMaterial(T, L) {
   if (mx.roughnessMap && m.rough != null) mat.roughness = Math.min(1, m.rough / 0.6); // scales the map around the spec's value
   if (mat.normalMap) mat.normalScale.set(m.normalScale ?? 1, m.normalScale ?? 1);
   if (m.emissive) { mat.emissive = new T.Color(m.emissive); mat.emissiveIntensity = m.emissiveIntensity ?? 1; if (mx.emissiveMap) mat.emissiveMap = mx.emissiveMap; else if (m.emissiveMap === true && mx.map) mat.emissiveMap = mx.map; }
+  if (L.slot === 'suit' && !m.clearcoat) { // fabric: never metallic, soft cloth sheen at grazing angles, no wet-plastic highlight
+    mat.metalnessMap = null; mat.metalness = 0.04;
+    mat.roughness = Math.max(mat.roughness, mx.roughnessMap ? 1.15 : 0.7);
+    mat.sheen = 0.35; mat.sheenRoughness = 0.5; mat.sheenColor = new T.Color(0.32, 0.32, 0.34); // neutral, low: cloth edge glow without lifting dark suits
+    mat.specularIntensity = 0.75; mat.roughness = Math.min(mat.roughness, mx.roughnessMap ? 1.1 : 0.72);
+  }
   mat.userData.baseEmissive = mat.emissive.clone(); // hit flashes add on top of the costume's own glow
   return mat;
 }
