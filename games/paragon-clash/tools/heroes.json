@@ -99,7 +99,10 @@
     "normalScale": 0.3,
     "clearcoat": 0.4,
     "design": "volt",
-    "tex": 1024
+    "tex": 1024,
+    "sculpt": {
+     "bevel": 0.016
+    }
    },
    {
     "slot": "armor",
@@ -156,7 +159,10 @@
     "normalScale": 0.7,
     "sheen": 0.5,
     "design": "flux",
-    "tex": 1024
+    "tex": 1024,
+    "sculpt": {
+     "hex": 0.1
+    }
    },
    {
     "slot": "gloves",
@@ -250,7 +256,10 @@
     "normalScale": 0.3,
     "sheen": 0.5,
     "design": "aerion",
-    "tex": 1024
+    "tex": 1024,
+    "sculpt": {
+     "depth": 0.024
+    }
    },
    {
     "slot": "armor",
@@ -341,7 +350,11 @@
     "normalScale": 0.7,
     "sheen": 0.3,
     "design": "kitsune",
-    "tex": 1024
+    "tex": 1024,
+    "sculpt": {
+     "hex": 0.2,
+     "hex_scale": 18.0
+    }
    },
    {
     "slot": "armor",
@@ -404,7 +417,12 @@
     "rough": 0.6,
     "normalScale": 0.35,
     "design": "graven",
-    "tex": 1024
+    "tex": 1024,
+    "sculpt": {
+     "depth": 0.032,
+     "hex": 0.1,
+     "bevel": 0.018
+    }
    },
    {
     "slot": "armor",
@@ -458,7 +476,8 @@
     "rough": 0.28,
     "clearcoat": 1.0,
     "tex": 1024,
-    "glow": 0
+    "glow": 0,
+    "sculpt": false
    },
    {
     "slot": "gloves",

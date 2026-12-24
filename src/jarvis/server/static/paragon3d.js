@@ -6,7 +6,7 @@ import { createPipeline, makeEnvScene, costumeShaderPatch } from './modules/pipe
 import { createVFX } from './modules/vfx3d.js';
 import * as Anim from './modules/anim3d.js';
 import * as Clips from './modules/clips3d.js'; // [anim2] baked mocap + hand-keyed clips, time-warped to the engine
-import { loadOutfits, buildOutfit, skinMaterial } from './modules/outfits.js'; // [outfits] modelled clothing and armour
+import { loadOutfits, buildOutfit, skinMaterial, addRim, RIM } from './modules/outfits.js'; // [outfits] modelled clothing and armour
 import { build as buildForgeArena } from './modules/arena-forge.js';
 import { build as buildNeonArena } from './modules/arena-neon.js';
 import { build as buildRoofArena } from './modules/arena-roof.js';
@@ -886,7 +886,8 @@ class Hero {
     this.m.mats.push(mat);
     if (OF && OF.bodyUV) merged.setAttribute('uv', new T.BufferAttribute(OF.bodyUV, 2)); // [outfits]
     if (OF && OF.bodyColor) merged.setAttribute('color', new T.BufferAttribute(OF.bodyColor, 4, true));
-    let bodyMat = OF && OF.skin ? skinMaterial(T, OF) : mat; // [outfits] real skin where the body shows
+    if (OF) addRim(T, mat); // [outfits] kicker rim on the costume head / gear material too
+    let bodyMat = OF && OF.skin ? addRim(T, skinMaterial(T, OF)) : mat; // [outfits] real skin where the body shows
     if (OF && OF.skin) this.m.mats.push(bodyMat);
     if (OF && OF.costumeHead) { // [outfits] helmeted heroes: head and neck keep the painted helmet (costume shader), the rest is skin
       const ix = merged.index.array, pa = BODY.part, a = [], b = [];
@@ -1081,14 +1082,14 @@ function buildForge() { adoptArena(1, buildForgeArena(arenaCtx())); }
 adoptArena(0, buildRoofArena(arenaCtx())); buildForge(); adoptArena(2, buildNeonArena(arenaCtx()));
 // each stage in the pipeline's shape: arena modules supply their own lights/env/exposure/bloom; grades are set here
 const GRADES = {
-  roof: { lift: [0.01, 0.014, 0.022], gain: [1.0, 1.0, 1.02], shadows: [0.95, 1.0, 1.06], highlights: [1.04, 1.0, 0.96], saturation: 1.08, contrast: 0.18, vignette: 0.32 },
-  forge: { lift: [0.006, 0.01, 0.024], gain: [1.02, 1.0, 1.0], shadows: [0.94, 0.99, 1.08], highlights: [1.05, 1.0, 0.95], saturation: 1.1, contrast: 0.2, vignette: 0.36 },
-  neon: { lift: [0.012, 0.008, 0.02], gain: [1.02, 1.0, 1.02], shadows: [0.96, 0.98, 1.08], highlights: [1.05, 0.99, 1.0], saturation: 1.1, contrast: 0.16, vignette: 0.38 },
+  roof: { lift: [0.01, 0.014, 0.022], gain: [1.0, 1.0, 1.02], shadows: [0.95, 1.0, 1.06], highlights: [1.04, 1.0, 0.96], saturation: 1.12, contrast: 0.28, vignette: 0.4 },
+  forge: { lift: [0.006, 0.01, 0.024], gain: [1.02, 1.0, 1.0], shadows: [0.94, 0.99, 1.08], highlights: [1.05, 1.0, 0.95], saturation: 1.14, contrast: 0.3, vignette: 0.42 },
+  neon: { lift: [0.012, 0.008, 0.02], gain: [1.02, 1.0, 1.02], shadows: [0.96, 0.98, 1.08], highlights: [1.05, 0.99, 1.0], saturation: 1.14, contrast: 0.26, vignette: 0.44 },
 };
 const STAGE_PIPE = [
-  Object.assign({ id: 'roof', fill: 0.5, rimStrength: 2.6, grade: GRADES.roof, contact: { color: '#0a0c12', opacity: 0.6 } }, stages[0].userData.arena),
-  Object.assign({ id: 'forge', fill: 0.45, rimStrength: 3.2, grade: GRADES.forge, contact: { color: '#04060c', opacity: 0.66 } }, stages[1].userData.arena),
-  Object.assign({ id: 'neon', fill: 0.75, rimStrength: 3.6, grade: GRADES.neon, contact: { color: '#06040a', opacity: 0.7 } }, stages[2].userData.arena),
+  Object.assign({ id: 'roof', fill: 0.34, rimStrength: 3.4, kicker: 1.15, rimColors: ['#6fb6ff', '#ffab5c'], grade: GRADES.roof, contact: { color: '#0a0c12', opacity: 0.6 } }, stages[0].userData.arena),
+  Object.assign({ id: 'forge', fill: 0.32, rimStrength: 4.0, kicker: 1.2, rimColors: ['#ff8a3c', '#6aa8ff'], grade: GRADES.forge, contact: { color: '#04060c', opacity: 0.66 } }, stages[1].userData.arena),
+  Object.assign({ id: 'neon', fill: 0.5, rimStrength: 4.4, kicker: 1.1, grade: GRADES.neon, contact: { color: '#06040a', opacity: 0.7 } }, stages[2].userData.arena),
 ];
 
 // props (the throwable fuel tank and the plasma coil)
@@ -1130,6 +1131,8 @@ function useStage(i) {
   stages.forEach((s, k) => { s.visible = k === i; });
   scene.fog = stages[i].userData.fog;
   pipe.setStage(STAGE_PIPE[i]);
+  { const sp = STAGE_PIPE[i], rc = sp.rimColors || (sp.rims && sp.rims.length ? sp.rims.map(l => '#' + l.color.getHexString()) : ['#9fc8ff', '#ffb27a']); // [outfits] kicker rim colours follow the stage
+    if (RIM.uRimA.value) { RIM.uRimA.value.set(rc[0]); RIM.uRimB.value.set(rc[Math.min(1, rc.length - 1)]); RIM.uRimK.value = sp.kicker ?? 0.9; } }
 }
 function stageTick(i, cx) {
   const S = stages[i];

@@ -3,6 +3,23 @@
 // Files: heroes/index.json (ids), heroes/<id>.json + .bin, heroes/tex/*.webp — all local, loaded once at start.
 
 const texCache = new Map();
+// comic-book kicker rim: a view-dependent edge light on every hero material, coloured per side from the stage's rim lights
+export const RIM = { uRimA: { value: null }, uRimB: { value: null }, uRimK: { value: 0 } };
+export function addRim(T, mat) {
+  if (!RIM.uRimA.value) { RIM.uRimA.value = new T.Color('#9fc8ff'); RIM.uRimB.value = new T.Color('#ffb27a'); RIM.uRimK.value = 0.9; }
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    Object.assign(sh.uniforms, RIM);
+    sh.fragmentShader = 'uniform vec3 uRimA, uRimB; uniform float uRimK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec3 nW = normalize((vec4(normal, 0.) * viewMatrix).xyz); float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
+        float fr = pow(1. - nv, 3.2) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, nW.y));
+        totalEmissiveRadiance += mix(uRimA, uRimB, smoothstep(-0.35, 0.35, nW.x)) * fr * uRimK; }`);
+  };
+  const pk = mat.customProgramCacheKey && mat.customProgramCacheKey !== T.Material.prototype.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
+  mat.customProgramCacheKey = () => (pk ? pk() : '') + '|pcRim';
+  return mat;
+}
 // half-float decode (positions and texture coordinates are stored as 16-bit floats to halve the download)
 function f16(h) {
   const o = new Float32Array(h.length);
@@ -81,7 +98,7 @@ function layerMaterial(T, L) {
     mat.specularIntensity = 0.75; mat.roughness = Math.min(mat.roughness, mx.roughnessMap ? 1.1 : 0.72);
   }
   mat.userData.baseEmissive = mat.emissive.clone(); // hit flashes add on top of the costume's own glow
-  return mat;
+  return addRim(T, mat);
 }
 
 // build the outfit's skinned meshes for one hero; `k` scales from body units to game units

@@ -65,7 +65,7 @@ MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim
 
 def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(dash):
     d, *_ = dash
-    for name in MODULES:
+    for name in MODULES + ("city-kit",):
         path = f"/static/modules/{name}.js"
         assert call(d, path)[0] == 200 and call(d, path, cookie=False)[0] == 401
     for bad in ("/static/modules/other.js", "/static/modules/../app.py", "/static/modules/pipeline.js.map"):
@@ -73,7 +73,9 @@ def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(da
     js = (STATIC / "paragon3d.js").read_text()
     for name in MODULES:
         assert f"from './modules/{name}.js'" in js
-    for name in MODULES:
+    assert "from './city-kit.js'" in (STATIC / "modules" / "arena-roof.js").read_text()
+    assert "from './city-kit.js'" in (STATIC / "modules" / "arena-neon.js").read_text()
+    for name in MODULES + ("city-kit",):
         code = (STATIC / "modules" / f"{name}.js").read_text()
         for banned in ("XMLHttpRequest", "WebSocket", "http://", "https://", "eval(", "new Function", "innerHTML"):
             assert banned not in code, (name, banned)
@@ -83,6 +85,9 @@ def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(da
         elif name == "clips3d":  # the clip driver reads only the game's own assets/anim folder
             assert fetches and all(re.match(r"new URL\('clips\.(json|bin)', BASE", f) for f in fetches), fetches
             assert "new URL('../assets/anim/', import.meta.url)" in code
+        elif name == "city-kit":  # the city kit reads only the game's own assets/arena-city folder
+            assert fetches == ["BASE + 'models/' + name + '.glb'"], fetches
+            assert "const BASE = new URL('../assets/arena-city/', import.meta.url).href;" in code
         else:
             assert not fetches, (name, fetches)
         if name != "pipeline":
@@ -122,6 +127,21 @@ def test_arena_assets_are_served_only_by_exact_name(dash):
         assert call(d, f"/static/assets/arena-forge/{name}", cookie=False)[0] == 401
     for bad in ("/static/assets/arena-forge/CREDITS.md", "/static/assets/arena-forge/../../app.py",
                 "/static/assets/arena-forge/x.png", "/static/assets/other/pipes.glb"):
+        assert call(d, bad)[0] == 404
+
+
+def test_city_arena_assets_are_served_only_by_exact_name(dash):
+    d, *_ = dash
+    folder = STATIC / "assets" / "arena-city"
+    files = sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.suffix in (".webp", ".glb"))
+    credits = (folder / "CREDITS.md").read_text()
+    assert files and "CC0" in credits
+    for name in files:
+        assert call(d, f"/static/assets/arena-city/{name}")[0] == 200
+        assert call(d, f"/static/assets/arena-city/{name}", cookie=False)[0] == 401
+        assert name.rsplit("/", 1)[1].split("_")[0] in credits or name.startswith("tex/"), name
+    for bad in ("/static/assets/arena-city/CREDITS.md", "/static/assets/arena-city/../../app.py",
+                "/static/assets/arena-city/tex/x.png", "/static/assets/arena-city/models/../tex/floor_d.webp"):
         assert call(d, bad)[0] == 404
 
 

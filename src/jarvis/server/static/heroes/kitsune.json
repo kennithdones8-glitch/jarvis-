@@ -31,7 +31,7 @@
     "emissiveIntensity": 1.6,
     "emissiveMap": "tex/kitsune-suit-e.webp",
     "normalMap": "tex/kitsune-suit-n.webp",
-    "normalScale": 0.7,
+    "normalScale": 1.0,
     "map": "tex/kitsune-suit-d.webp",
     "ormMap": "tex/kitsune-suit-rm.webp"
    },

@@ -189,3 +189,46 @@ def flailo_paint(P, N, B, J, eyeL, eyeR):
     return col
 
 DESIGNS['flailo'] = flailo
+
+# ---------------------------------------------------------------- sculpt: height detail for the suit's normal map
+def groove(d, w):
+    """Soft V groove (0..1) centred on d = 0 with half-width w."""
+    return np.exp(-(d / w) ** 2)
+
+def sculpt(P, N, B, J, S=None):
+    """Height (world units, ~decimetres) for armoured muscle-suit detail: carved pecs, sternum, abs, obliques,
+    spine and shoulder blades, deltoid caps, biceps/triceps split, quads, knees and calves. Negative = groove."""
+    S = S or {}
+    x, y, z, arm, leg, torso = zones(P, B); c, nk, pv = chest_ref(J)
+    ax = np.abs(x); front = z > 0; h = np.zeros(len(P))
+    depth = S.get('depth', 0.022)
+    pecY = c[1] - 0.15 - 0.22 * (ax / 0.9) ** 2                        # pec underline curves up toward the armpit
+    pec = groove(y - pecY, 0.05) * (ax < 1.05) * (ax > 0.08) * front * torso
+    stern = groove(x, 0.035) * front * torso * (y < nk[1] - 0.25) * (y > pecY.min() - 0.05)
+    abTop, abBot = c[1] - 0.45, pv[1] + 0.55
+    alba = groove(x, 0.03) * front * torso * (y < abTop + 0.1) * (y > abBot - 0.2)
+    rows = sum(groove(y - (abTop - (abTop - abBot) * f), 0.035) for f in (0.3, 0.62)) * (ax < 0.42) * front * torso * (y < abTop) * (y > abBot)
+    obl = groove(ax - (0.5 + 0.18 * np.clip((abTop - y) / max(abTop - abBot, 1e-3), 0, 1)), 0.04) * front * torso * (y < abTop + 0.25) * (y > pv[1] + 0.2)
+    spine = groove(x, 0.04) * (~front) * torso * (y > pv[1] + 0.2) * (y < nk[1] - 0.15)
+    scap = groove(np.hypot((ax - 0.55) / 0.35, (y - (c[1] + 0.05)) / 0.55) - 1, 0.06) * (~front) * torso
+    h -= depth * np.clip(pec * 1.2 + stern * 0.8 + alba + rows * 0.8 + obl * 0.7 + spine * 0.9 + scap * 0.6, 0, 1.4)
+    # pads between grooves bulge slightly (pecs, ab blocks)
+    h += depth * 0.35 * ((y > pecY) & (y < pecY + 0.45) & (ax < 0.95) & front & torso)
+    ang, t = limb_angle(P, B, J)
+    upper = np.isin(B, (2, 6)); thigh = np.isin(B, (4, 8)); shin = np.isin(B, (5, 9)); fore = np.isin(B, (3, 7))
+    delt = groove(t - 0.32, 0.05) * upper * (np.cos(ang) > -0.2)       # deltoid cap line
+    split = groove(np.abs(ang) - np.pi / 2, 0.18) * upper * (t > 0.3)   # biceps / triceps split on the sides
+    quad = groove(ang - 0.45, 0.16) * thigh * (t > 0.25) * (t < 0.92) + groove(ang + 0.55, 0.16) * thigh * (t > 0.35) * (t < 0.9)
+    knee = groove(t - 0.97, 0.05) * thigh + groove(t - 0.04, 0.05) * shin
+    calf = groove(np.abs(ang) - 2.6, 0.2) * shin * (t > 0.1) * (t < 0.55)
+    wrist = groove(t - 0.86, 0.04) * fore
+    h -= depth * np.clip(delt + split * 0.6 + quad * 0.8 + knee * 0.9 + calf * 0.6 + wrist * 0.5, 0, 1.3)
+    # micro texture: a fine hex weave (armoured stretch fabric), planar-projected along the dominant normal axis
+    if S.get('hex', 0.15) > 0:
+        k = S.get('hex_scale', 14.0); a = np.abs(N).argmax(1)
+        u = np.where(a == 0, z, x) * k; v = np.where(a == 1, z, y) * k
+        q = u * 0.57735 * 2; r_ = v - u * 0.57735
+        fx, fy, fz = np.mod(q, 1) - 0.5, np.mod(r_, 1) - 0.5, np.mod(-q - r_, 1) - 0.5
+        cell = np.maximum(np.maximum(np.abs(fx), np.abs(fy)), np.abs(fz))
+        h -= depth * S.get('hex', 0.15) * groove(cell - 0.5, 0.06) * (torso | arm | leg)
+    return h

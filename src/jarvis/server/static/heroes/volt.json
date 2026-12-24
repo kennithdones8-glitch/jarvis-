@@ -31,7 +31,7 @@
     "emissiveIntensity": 1.6,
     "emissiveMap": "tex/volt-suit-e.webp",
     "normalMap": "tex/volt-suit-n.webp",
-    "normalScale": 0.3,
+    "normalScale": 1.0,
     "map": "tex/volt-suit-d.webp",
     "ormMap": "tex/volt-suit-rm.webp"
    },

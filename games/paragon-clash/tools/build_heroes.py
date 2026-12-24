@@ -168,6 +168,17 @@ def recolor(im, spec):
     if alpha is not None: out.putalpha(Image.fromarray(alpha))
     return out
 
+def blur(a, sigma):
+    """Approximate Gaussian blur (three box passes per axis, numpy only)."""
+    r = max(1, int(round(sigma * 1.2)))
+    a = a.astype(np.float32)
+    for ax in (0, 1):
+        for _ in range(3):
+            c = np.cumsum(np.pad(a, [(r + 1, r) if i == ax else (0, 0) for i in range(a.ndim)], mode='edge'), axis=ax)
+            hi = np.take(c, np.arange(2 * r + 1, c.shape[ax]), axis=ax); lo = np.take(c, np.arange(0, c.shape[ax] - 2 * r - 1), axis=ax)
+            a = (hi - lo) / (2 * r + 1)
+    return a
+
 def save_webp(im, name, q=82):
     p = f'{OUT}/tex/{name}.webp'
     im.save(p, 'WEBP', quality=q, method=6)
@@ -210,7 +221,7 @@ def decimate(pos, faces, vt, si, sw, target):
     return npos, rf, np.array(vt2), si[near], sw[near]
 
 
-def bake_design(fn, S, vp, vn, vb, vu, idx, J):
+def bake_design(fn, S, vp, vn, vb, vu, idx, J, sculpt=None):
     """Rasterise the mesh in UV space and evaluate the hero's design at every covered texel."""
     vp, vn, vu = np.asarray(vp), np.asarray(vn), np.asarray(vu); idx = np.asarray(idx).reshape(-1, 3)
     uvp = np.stack([vu[:, 0] * S - 0.5, (1 - vu[:, 1]) * S - 0.5], 1)
@@ -232,8 +243,9 @@ def bake_design(fn, S, vp, vn, vb, vu, idx, J):
     Pp = (vp[T_] * w[..., None]).sum(1); Nn = (vn[T_] * w[..., None]).sum(1); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-9
     Bb = vb[T_[np.arange(len(T_)), w.argmax(1)]]
     col, em, rm = fn(Pp, Nn, Bb, J)
-    C = np.zeros((S, S, 3), np.float32); E = np.zeros((S, S, 3), np.float32)
+    C = np.zeros((S, S, 3), np.float32); E = np.zeros((S, S, 3), np.float32); H = np.zeros((S, S, 1), np.float32)
     C[cov] = np.clip(col, 0, 1); E[cov] = np.clip(em, 0, 1)
+    if sculpt is not None: H[cov, 0] = sculpt(Pp, Nn, Bb, J)
     # pad islands so mip-maps and filtering don't bleed the background into seams
     filled = cov.copy()
     for _ in range(6):
@@ -241,14 +253,14 @@ def bake_design(fn, S, vp, vn, vb, vu, idx, J):
             pass
         sh = [np.roll(filled, d, a) for a in (0, 1) for d in (1, -1)]
         new = ~filled & np.any(sh, axis=0)
-        for img in (C, E):
+        for img in (C, E, H):
             acc = np.zeros_like(img); cnt = np.zeros((S, S, 1), np.float32)
             for a in (0, 1):
                 for d in (1, -1):
                     f = np.roll(filled, d, a)[..., None]; acc += np.roll(img, d, a) * f; cnt += f
             img[new] = (acc / np.maximum(cnt, 1))[new]
         filled |= new
-    return C, E
+    return C, E, H[..., 0], cov
 
 
 def build_layer(hero, spec, P, delete):
@@ -325,7 +337,22 @@ def build_layer(hero, spec, P, delete):
         for sd in ('L', 'R'):
             J['shoulder' + sd] = hd(P, f'upperarm01.{sd}'); J['elbow' + sd] = hd(P, f'lowerarm01.{sd}'); J['wrist' + sd] = hd(P, f'wrist.{sd}')
             J['hip' + sd] = hd(P, f'upperleg01.{sd}'); J['knee' + sd] = hd(P, f'lowerleg01.{sd}'); J['ankle' + sd] = hd(P, f'foot.{sd}')
-        C, E = bake_design(DESIGNS[spec['design']], S, vpos, vnr, vbn, vu, idx, J)
+        sc = spec.get('sculpt', {}); scf = (lambda P_, N_, B_, J_: DZ.sculpt(P_, N_, B_, J_, sc)) if sc is not False else None
+        C, E, H, cov = bake_design(DESIGNS[spec['design']], S, vpos, vnr, vbn, vu, idx, J, scf)
+        if scf is not None:  # sculpted normal map: muscle grooves + embossed design panels + hex weave, over the fabric weave
+            lum = C @ np.array([0.3, 0.55, 0.15], np.float32) + E.sum(2) * 0.3
+            edge = np.hypot(*np.gradient(lum)) * 4; edge = blur(np.clip(edge * 3, 0, 1), S / 1024 * 1.2)
+            Ht = H + sc.get('bevel', 0.012) * np.clip(edge, 0, 1) * cov
+            Ht = blur(Ht, S / 1024 * 0.7)
+            k = sc.get('strength', 1.0) * S / 2048 * 60.0
+            gx, gy = np.gradient(Ht, axis=1) * k * S / 64, -np.gradient(Ht, axis=0) * k * S / 64  # image rows run down = -v
+            n = np.dstack([-gx, -gy, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+            base = m.get('normalMap')
+            if base:  # blend the material's fabric weave (whiteout blend), then drop its separate scale
+                fab = np.asarray(Image.open(f'{OUT}/{base}').convert('RGB').resize((S, S), Image.BILINEAR), np.float32) / 127.5 - 1
+                fs = m.get('normalScale', 1.0); fab[..., :2] *= fs; fab /= np.linalg.norm(fab, axis=2, keepdims=True)
+                n = np.dstack([n[..., 0] + fab[..., 0], n[..., 1] + fab[..., 1], n[..., 2] * fab[..., 2]]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+            m['normalMap'] = save_webp(Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)), tag + '-n', 90); m['normalScale'] = 1.0
         m['map'] = save_webp(Image.fromarray((C * 255).astype(np.uint8)), tag + '-d', 88); m['color'] = '#ffffff'
         if E.max() > 0.01:
             m['emissiveMap'] = save_webp(Image.fromarray((E * 255).astype(np.uint8)), tag + '-e', 85); m['emissive'] = '#ffffff'; m['emissiveIntensity'] = spec.get('glow', 1.6)

@@ -31,7 +31,7 @@
     "emissiveIntensity": 1.6,
     "emissiveMap": "tex/warden-suit-e.webp",
     "normalMap": "tex/warden-suit-n.webp",
-    "normalScale": 0.35,
+    "normalScale": 1.0,
     "map": "tex/warden-suit-d.webp",
     "ormMap": "tex/warden-suit-rm.webp"
    },

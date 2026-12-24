@@ -31,7 +31,7 @@
     "emissiveIntensity": 1.6,
     "emissiveMap": "tex/aerion-suit-e.webp",
     "normalMap": "tex/aerion-suit-n.webp",
-    "normalScale": 0.3,
+    "normalScale": 1.0,
     "map": "tex/aerion-suit-d.webp",
     "ormMap": "tex/aerion-suit-rm.webp"
    },
