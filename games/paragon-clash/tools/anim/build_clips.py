@@ -609,9 +609,30 @@ add('slam', lift_slam(), src_='hand-keyed')
 # hand-keyed strikes. Each window starts and ends in the performer's guard; '#<joint>@<s>' faces the clip along the
 # strike at contact (boxers stand bladed, so hip facing would aim every punch off-line). L is the lead side.
 CMU = os.environ.get('CMU_BVH', '/home/user/una-dinosauria/cmu-mocap/data/')
-def cmu(name, f, t0, t1, tc, aim, limb=None, travel=0.3, **kw):
-    spec = f'{CMU}{f}@{t0:.3f}-{t1:.3f}#{aim}@{tc:.3f}'
-    fr = mocap_poses('cmu', spec)
+def detrend(fr, travel=0.3):
+    """the engine owns the fighter's travel: take out the performer's net drift (start -> end), and cap what remains"""
+    n = len(fr); h0 = fr[0].hip.copy(); h1 = fr[-1].hip.copy()
+    for i, p in enumerate(fr):
+        u = i / max(1, n - 1); d = (h0 + (h1 - h0) * u) - h0; d[1] = 0
+        rel = p.hip - d - h0; rel[1] = 0
+        for ax in (0, 2):
+            if abs(rel[ax]) > travel: d[ax] += np.sign(rel[ax]) * (abs(rel[ax]) - travel)
+        p.hip = p.hip - d
+        for sd in p.an: p.an[sd] = p.an[sd] - d
+    return fr
+
+
+def mocap_at(lib, spec, ts):
+    """poses sampled at arbitrary clip times (30 fps frame units): time-warped mocap"""
+    r = mocap(lib, spec); n = r['n']; out = []
+    for t in ts:
+        f0 = min(int(np.floor(t)), n - 1); f1 = min(n - 1, f0 + 1); out.append(lerp_pose(from_rep(r, f0), from_rep(r, f1), t - f0))
+    return out
+
+
+def cmu(name, f, t0, t1, tc, aim, limb=None, travel=0.3, lib='cmu', root=None, **kw):
+    spec = f'{root or CMU}{f}@{t0:.3f}-{t1:.3f}#{aim}@{tc:.3f}'
+    fr = mocap_poses(lib, spec)
     # the engine owns the fighter's travel: take out the performer's net drift (start -> end), and cap what remains
     n = len(fr); h0 = fr[0].hip.copy(); h1 = fr[-1].hip.copy()
     for i, p in enumerate(fr):
@@ -624,7 +645,7 @@ def cmu(name, f, t0, t1, tc, aim, limb=None, travel=0.3, **kw):
     c = int(round((tc - t0) * 30))
     m = dict(c=c, h=min(c + 2, len(fr) - 2), e=len(fr) - 1, **kw)
     if limb: m['limb'] = limb
-    add(name, fr, src_=f'CMU {f} {t0:.2f}-{t1:.2f}s', **m)
+    add(name, fr, src_=f'{"ACCAD" if lib == "accad" else "CMU"} {os.path.basename(f)} {t0:.2f}-{t1:.2f}s', **m)
 if os.path.isdir(CMU):
     cmu('jab', '014/14_01.bvh', 40.85, 41.75, 41.20, 'wrL', 'hL')
     cmu('cross', '014/14_01.bvh', 8.25, 9.35, 8.67, 'wrR', 'hR')
@@ -646,6 +667,64 @@ if os.path.isdir(CMU):
     cmu('cross@flux', '080/80_10.bvh', 2.05, 3.10, 2.50, 'wrR', 'hR')
 else:
     print('CMU data not found at', CMU, '- keeping the hand-keyed strikes')
+
+
+# ---- knockdowns (CMU): real falls and get-ups. The engine plays 'knock' up to frame 7.5 while airborne and lands on
+# frame 8, so the fall is time-warped to put the back hitting the floor on frame 8; then the bounce and settle.
+if os.path.isdir(CMU):
+    FALL = CMU + '090/90_18.bvh'                       # fall onto the back (rug pulled), head away from the attacker
+    def fall(t0, impact, t1, warp_n):
+        n0 = (impact - t0) * 30; ts = [n0 * i / warp_n for i in range(warp_n + 1)] + [n0 + j for j in range(1, int((t1 - impact) * 30) + 1)]
+        fr = detrend(mocap_at('cmu', f'{FALL}@{t0:.3f}-{t1:.3f}', ts), travel=0.6)
+        h0 = fr[0].hip[1] - GUARD.hip[1]               # the take starts on a raised mat: start from the game's stance height
+        for i, p in enumerate(fr[:warp_n + 1]):
+            w = 1 - i / warp_n; rehip(p, p.hip - np.array([0, h0 * w, 0]))
+        return fr
+    kb = fall(0.62, 1.10, 1.80, 8)
+    for i, p in enumerate(kb[:8]):                       # airborne part: carried at stance height, the engine owns the arc
+        w = min(1, i / 2); rehip(p, np.array([p.hip[0], GUARD.hip[1] * w + p.hip[1] * (1 - w), p.hip[2]]))
+    add('knock', kb, src_='CMU 90_18 0.62-1.80s (time-warped)', land=8)
+    add('ko', fall(0.40, 1.10, 2.60, 21), src_='CMU 90_18 0.40-2.60s')
+    up = detrend(mocap_poses('cmu', CMU + '140/140_08.bvh@2.150-5.600', step=2.2), travel=0.6)
+    add('getup', up, src_='CMU 140_08 2.15-5.60s (x2.2)')
+    for h in ('kitsune', 'aerion'):                    # the agile ones: quicker sit-up and spring to the feet
+        add('getup@' + h, detrend(mocap_poses('cmu', CMU + '139/139_18.bvh@2.500-4.600', step=1.35), travel=0.6), src_='CMU 139_18 2.50-4.60s')
+
+# ---- ACCAD Open Motion Project (CC BY 3.0, marker data solved to joints by c3d_src.py): per-fighter signature
+# strikes, blocks and victories, so every fighter moves like themselves.
+ACC = os.environ.get('ACCAD_C3D', '/tmp/claude-0/s/104778397766/scratchpad/dl/accad/')
+if os.path.isdir(ACC):
+    import c3d_read, c3d_src
+    def peak(path, key):
+        lab, rate, P = c3d_read.read(ACC + path); J, R = c3d_src.solve(lab, P)
+        b = {'wr': 'sh', 'an': 'hp', 'kn': 'hp'}[key[:2]] + key[-1]
+        d = J[key] - J[b]; reach = np.einsum('fi,fi->f', d, R['hips'][:, :, 0])
+        if key[:2] != 'wr': reach = reach + 0.6 * (J[key][:, 1] - J[key][:, 1].min())
+        return int(np.argmax(reach)) / rate, (len(P) - 1) / rate
+    def accad(name, path, key, pre, post, limb=None, tc=None, **kw):
+        pk, end = peak(path, key); tc = pk if tc is None else tc
+        cmu(name, path, max(0, tc - pre), min(end, tc + post), tc, key, limb, lib='accad', root=ACC, **kw)
+    K, P_, S_, W_ = 'Male2MartialArtsKicks_c3d/', 'Male2MartialArtsPunches_c3d/', 'Male2MartialArtsStances_c3d/', 'MartialArtsWalksTurns_c3d/'
+    accad('hook@kitsune', P_ + 'E11 - backfist left.c3d', 'wrL', 0.40, 0.50, 'hL')        # snapping lead backfist
+    accad('spin@kitsune', K + 'G4 -spinning back kick.c3d', 'anL', 0.85, 0.80)              # spinning back kick
+    accad('up@graven', K + 'G6 -  axe kick.c3d', 'anR', 0.75, 0.80)                         # axe kick
+    accad('spin@graven', K + 'G20 -  reverse spin cresent right.c3d', 'anR', 0.85, 0.80)    # reverse spinning crescent
+    accad('hook@graven', P_ + 'E9 - body hook left.c3d', 'wrL', 0.45, 0.55, 'hL')           # digging body hook
+    accad('kick@flailo', K + 'G13-  cresent right.c3d', 'anR', 0.70, 0.75)                  # crescent kick
+    accad('spin@flux', K + 'G7 -  capoera.c3d', 'anL', 0.65, 0.85)                          # capoeira kick
+    accad('round@flux', K + 'G16-  double kick.c3d', 'anR', 0.75, 0.85)                     # double roundhouse
+    accad('kick@volt', K + 'G18-  push kick right.c3d', 'anR', 0.55, 0.70)                  # boxer's teep
+    accad('round@warden', K + 'G9-  roundhouse right t2.c3d', 'anR', 0.70, 0.75)            # roundhouse
+    def still(path, t, frames=2):  # one held pose from a take
+        fr = mocap_poses('accad', f'{ACC}{path}@{t:.3f}-{t + 0.04:.3f}'); return [fr[0].copy() for _ in range(frames)]
+    add('block@kitsune', still(W_ + 'E17 - block middle high.c3d', 0.95), src_='ACCAD E17 block middle high')
+    add('cblock@kitsune', still(W_ + 'E18 - block middle low.c3d', 1.35), src_='ACCAD E18 block middle low')
+    for nm, h, f, a, b in [('win', 'kitsune', 'D8 - bow to ready.c3d', 0.0, 2.0), ('win', 'volt', 'D10 - victory 2.c3d', 1.0, 4.5),
+                           ('win', 'aerion', 'D9 - victory 1.c3d', 0.8, 4.0), ('win', 'graven', 'D12 - ready to taunt two to ready.c3d', 1.4, 4.2),
+                           ('win', 'flux', 'D11 - ready to taunt one to ready.c3d', 1.4, 4.6)]:
+        add(nm + '@' + h, detrend(mocap_poses('accad', f'{ACC}{S_}{f}@{a:.3f}-{b:.3f}'), travel=0.4), src_=f'ACCAD {f[:-4]} {a:.1f}-{b:.1f}s')
+else:
+    print('ACCAD data not found at', ACC, '- skipping the ACCAD styles')
 
 
 # ---------------------------------------------------------------- write

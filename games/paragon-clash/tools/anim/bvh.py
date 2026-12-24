@@ -65,7 +65,7 @@ class BVH:
 class CMUSrc:
     """drop-in for rep.Src: frames(clip) where clip = 'path.bvh@t0-t1' (seconds) or 'path.bvh'"""
     def __init__(self, key='cmu'):
-        self.key = key; self.m = CMU; self._b = {}
+        self.key = key; self.m = CMU; self._b = {}; self._st = {}
         # rest pose (all rotations zero) from the first file opened
         self.rest = None
 
@@ -94,8 +94,33 @@ class CMUSrc:
         t = np.arange(t0, t1 + 1e-9, 1 / fps); fr = np.clip(t / b.dt, 0, b.n - 1)
         P, R = b.fk(fr)
         P = np.einsum('ij,fkj->fki', C, P); R = np.einsum('ij,fkjl,ml->fkim', C, R, C)
+        leg, an = self._stats(fn, b); self.leg = leg
+        if self.anY is not None: P[:, :, 1] += self.anY * leg - an  # this file's floor -> the game's ankle height
+        return orient(t, t0, fps, P, R, b.idx, self.m, aim, mirror)
+
+    anY = None  # target flat-standing ankle height in leg lengths (set by rep from the base library)
+
+    def _stats(self, fn, b):
+        """per performer/file: leg length from the skeleton, and the flat-standing ankle height over the whole take
+        (captures differ in performer size and in where their floor sits)"""
+        if fn not in self._st:
+            off = b.offset; ix = b.idx
+            leg = sum(np.linalg.norm(off[ix[self.m[k]]]) for k in ('knR', 'anR'))
+            P, _ = b.fk(np.arange(0, b.n, max(1, int(round(0.1 / b.dt))), dtype=float))
+            Y = np.einsum('ij,fkj->fki', C, P)[:, :, 1]
+            ank = np.minimum(Y[:, ix[self.m['anR']]], Y[:, ix[self.m['anL']]])
+            self._st[fn] = (leg, float(np.percentile(ank, 3)))
+        return self._st[fn]
+
+
+def orient(t, t0, fps, P, R, idx, m, aim='', mirror=False):
+    """shared by every mocap source: P/R are game-axis joint positions/rotations [frame, joint]; idx maps joint names to
+    columns, m maps game keys to joint names. Faces the clip (hips' right vector, or '#aim'), centres the start, mirrors."""
+    if True:
+        class _B: pass
+        b = _B(); b.idx = idx; self = _B(); self.m = m
         # facing: hips' right vector at the segment start -> game +z; then centre the start under the origin
-        h, hr, hl = b.idx['Hips'], b.idx['RightUpLeg'], b.idx['LeftUpLeg']
+        h, hr, hl = b.idx[m['hips']], b.idx[m['hpR']], b.idx[m['hpL']]
         rv = P[0, hr] - P[0, hl]; rv[1] = 0; rv /= np.linalg.norm(rv)
         if aim:
             key, ta = aim.split('@'); fa = int(round((float(ta) - t0) * fps)); fa = min(max(fa, 0), len(t) - 1)

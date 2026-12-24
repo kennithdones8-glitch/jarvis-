@@ -5,13 +5,19 @@ from gltfanim import mat2q, qmul
 D='/tmp/claude-0/s/104778397766/scratchpad/dl/'
 _S={}
 CMU_DIR=os.environ.get('CMU_BVH','/home/user/una-dinosauria/cmu-mocap/data/')
+ACCAD_DIR=os.environ.get('ACCAD_C3D','/tmp/claude-0/s/104778397766/scratchpad/dl/accad/')
 def src(k):
     if k not in _S:
         if k=='cmu':
             from bvh import CMUSrc; _S[k]=CMUSrc()
+        elif k=='accad':
+            from c3d_src import C3DSrc; _S[k]=C3DSrc(ACCAD_DIR+'Male2MartialArtsKicks_c3d/male2 Subject Cal 2.c3d')
+        if k in ('cmu','accad'): _S[k].anY=consts()['anY']  # marker/BVH captures: put each take's floor where the base library's is
         else: _S[k]=Src(k, D+('ual1/AnimationLibrary_Godot_Standard.glb' if k=='ual1' else 'ual2_UAL2_Standard.glb'))
     return _S[k]
 SEGS=[('E','sh','el'),('H','el','wr'),('K','hp','kn'),('F','kn','an')]
+def quat_mat(q):  # (x,y,z,w) -> 3x3
+    x,y,z,w=q; return np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
 def nrm(v): return v/np.linalg.norm(v,axis=-1,keepdims=True)
 def qfix(q):
     q=q.copy()
@@ -25,6 +31,13 @@ def mocap(k, clip, fps=30):
     for nm,bn in [('qP','hips'),('qC','chest'),('qH','head')]:
         Rb=s.restR[bn]; R=o[bn+'_R']
         r[nm]=qfix(np.array([mat2q(R[f]@Rb.T) for f in range(F)]))
+    if k in ('cmu','accad'):
+        # skeletons put their root at different heights above the hip joints: rebuild the root from the real hip-joint
+        # centres and the base skeleton's own root->hip offset, so the legs map one-to-one for any performer
+        b=src('ual1'); br=b.rest; mo=((br['hpR']+br['hpL'])/2-br['hips'])/b.leg
+        mid=(o['hpR']+o['hpL'])/2/L
+        Rp=np.array([quat_mat(q) for q in r['qP']])
+        r['hip']=mid-np.einsum('fij,j->fi',Rp,mo)
     for sd in 'RL':
         for sg,a,b in SEGS: r[sd+sg]=nrm(o[b+sd]-o[a+sd])
     # extras for analysis

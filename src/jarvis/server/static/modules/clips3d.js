@@ -286,6 +286,7 @@ export function drive(hero, f, sk, Pfk) {
     cs.wasAir = !f.grounded; cs.lastSt = f.st; cs.lastT = f.t;
 
     const tr = choose(hero, f, cs);
+    if (tr && tr.clip && tr.clip.indexOf('@') < 0 && LIB.clips[tr.clip + '@' + hero.id]) tr.clip += '@' + hero.id; // per-fighter version of any state (get-up, block, win...)
     const key = tr ? tr.key : 'fk';
     if (tr) sample(cs.cur, hero, tr.clip, tr.t); else fromFk(cs.cur, Pfk);
     if (tr) applyStyle(cs.cur, hero, f, cs, f.st === 'attack' ? 0.75 * (1 - (tr.w || 0)) : (tr.key === 'land' ? STYLE_W.land : STYLE_W[f.st] || 0));

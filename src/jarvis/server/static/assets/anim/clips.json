@@ -61,7 +61,7 @@
 "off": 219,
 "n": 28,
 "loop": false,
-"src": "CMU 014/14_01.bvh 40.85-41.75s",
+"src": "CMU 14_01.bvh 40.85-41.75s",
 "c": 11,
 "h": 13,
 "e": 27,
@@ -71,7 +71,7 @@
 "off": 247,
 "n": 34,
 "loop": false,
-"src": "CMU 014/14_01.bvh 8.25-9.35s",
+"src": "CMU 14_01.bvh 8.25-9.35s",
 "c": 13,
 "h": 15,
 "e": 33,
@@ -91,7 +91,7 @@
 "off": 308,
 "n": 31,
 "loop": false,
-"src": "CMU 014/14_01.bvh 23.95-24.95s",
+"src": "CMU 14_01.bvh 23.95-24.95s",
 "c": 11,
 "h": 13,
 "e": 30,
@@ -101,7 +101,7 @@
 "off": 339,
 "n": 41,
 "loop": false,
-"src": "CMU 135/135_11.bvh 4.55-5.90s",
+"src": "CMU 135_11.bvh 4.55-5.90s",
 "c": 16,
 "h": 18,
 "e": 40
@@ -198,94 +198,94 @@
 },
 "knock": {
 "off": 652,
-"n": 26,
+"n": 30,
 "loop": false,
-"src": "UAL2 Hit_Knockback",
+"src": "CMU 90_18 0.62-1.80s (time-warped)",
 "land": 8
 },
 "ko": {
-"off": 678,
-"n": 73,
+"off": 682,
+"n": 67,
 "loop": false,
-"src": "UAL1 Death01"
+"src": "CMU 90_18 0.40-2.60s"
 },
 "getup": {
-"off": 751,
+"off": 749,
 "n": 47,
 "loop": false,
-"src": "UAL2 LayToIdle"
+"src": "CMU 140_08 2.15-5.60s (x2.2)"
 },
 "dashF": {
-"off": 798,
+"off": 796,
 "n": 13,
 "loop": false,
 "src": "UAL1 Sprint_Loop (legs) + guard"
 },
 "dashB": {
-"off": 811,
+"off": 809,
 "n": 17,
 "loop": false,
 "src": "hand-keyed"
 },
 "win": {
-"off": 828,
+"off": 826,
 "n": 25,
 "loop": false,
 "src": "hand-keyed on UAL1 Idle_Loop"
 },
 "winLoop": {
-"off": 853,
+"off": 851,
 "n": 76,
 "loop": true,
 "src": "UAL2 Idle_FoldArms_Loop"
 },
 "overhand": {
-"off": 929,
+"off": 927,
 "n": 34,
 "loop": false,
-"src": "CMU 013/13_17.bvh 4.90-6.00s",
+"src": "CMU 13_17.bvh 4.90-6.00s",
 "c": 12,
 "h": 14,
 "e": 33
 },
 "rearUp": {
-"off": 963,
+"off": 961,
 "n": 31,
 "loop": false,
-"src": "CMU 014/14_01.bvh 29.00-30.00s",
+"src": "CMU 14_01.bvh 29.00-30.00s",
 "c": 13,
 "h": 15,
 "e": 30
 },
 "round": {
-"off": 994,
+"off": 992,
 "n": 43,
 "loop": false,
-"src": "CMU 135/135_07.bvh 5.90-7.30s",
+"src": "CMU 135_07.bvh 5.90-7.30s",
 "c": 16,
 "h": 18,
 "e": 42
 },
 "spin": {
-"off": 1037,
+"off": 1035,
 "n": 52,
 "loop": false,
-"src": "CMU 090/90_06.bvh 2.90-4.60s",
+"src": "CMU 90_06.bvh 2.90-4.60s",
 "c": 24,
 "h": 26,
 "e": 51
 },
 "knee": {
-"off": 1089,
+"off": 1087,
 "n": 40,
 "loop": false,
-"src": "CMU 075/75_16.bvh 1.50-2.80s",
+"src": "CMU 75_16.bvh 1.50-2.80s",
 "c": 16,
 "h": 18,
 "e": 39
 },
 "takedown": {
-"off": 1129,
+"off": 1127,
 "n": 47,
 "loop": false,
 "src": "hand-keyed",
@@ -295,87 +295,233 @@
 "lin": 1
 },
 "slam": {
-"off": 1176,
+"off": 1174,
 "n": 41,
 "loop": false,
 "src": "hand-keyed"
 },
 "jab@kitsune": {
-"off": 1217,
+"off": 1215,
 "n": 31,
 "loop": false,
-"src": "CMU 135/135_09.bvh 8.60-9.60s",
+"src": "CMU 135_09.bvh 8.60-9.60s",
 "c": 13,
 "h": 15,
 "e": 30,
 "limb": "hL"
 },
 "round@kitsune": {
-"off": 1248,
+"off": 1246,
 "n": 40,
 "loop": false,
-"src": "CMU 135/135_11.bvh 12.60-13.90s",
+"src": "CMU 135_11.bvh 12.60-13.90s",
 "c": 17,
 "h": 19,
 "e": 39
 },
 "jab@warden": {
-"off": 1288,
+"off": 1286,
 "n": 32,
 "loop": false,
-"src": "CMU 014/14_03.bvh 26.75-27.80s",
+"src": "CMU 14_03.bvh 26.75-27.80s",
 "c": 13,
 "h": 15,
 "e": 31,
 "limb": "hL"
 },
 "kick@graven": {
-"off": 1320,
+"off": 1318,
 "n": 40,
 "loop": false,
-"src": "CMU 135/135_04.bvh 6.20-7.50s",
+"src": "CMU 135_04.bvh 6.20-7.50s",
 "c": 17,
 "h": 19,
 "e": 39
 },
 "kick@aerion": {
-"off": 1360,
+"off": 1358,
 "n": 49,
 "loop": false,
-"src": "CMU 090/90_05.bvh 1.70-3.30s",
+"src": "CMU 90_05.bvh 1.70-3.30s",
 "c": 22,
 "h": 24,
 "e": 48
 },
 "jab@graven": {
-"off": 1409,
+"off": 1407,
 "n": 32,
 "loop": false,
-"src": "CMU 014/14_03.bvh 26.75-27.80s",
+"src": "CMU 14_03.bvh 26.75-27.80s",
 "c": 13,
 "h": 15,
 "e": 31,
 "limb": "hL"
 },
 "cross@graven": {
-"off": 1441,
+"off": 1439,
 "n": 46,
 "loop": false,
-"src": "CMU 015/15_13.bvh 52.50-54.00s",
+"src": "CMU 15_13.bvh 52.50-54.00s",
 "c": 22,
 "h": 24,
 "e": 45,
 "limb": "hR"
 },
 "cross@flux": {
-"off": 1487,
+"off": 1485,
 "n": 32,
 "loop": false,
-"src": "CMU 080/80_10.bvh 2.05-3.10s",
+"src": "CMU 80_10.bvh 2.05-3.10s",
 "c": 14,
 "h": 16,
 "e": 31,
 "limb": "hR"
+},
+"getup@kitsune": {
+"off": 1517,
+"n": 47,
+"loop": false,
+"src": "CMU 139_18 2.50-4.60s"
+},
+"getup@aerion": {
+"off": 1564,
+"n": 47,
+"loop": false,
+"src": "CMU 139_18 2.50-4.60s"
+},
+"hook@kitsune": {
+"off": 1611,
+"n": 28,
+"loop": false,
+"src": "ACCAD E11 - backfist left.c3d 0.86-1.76s",
+"c": 12,
+"h": 14,
+"e": 27,
+"limb": "hL"
+},
+"spin@kitsune": {
+"off": 1639,
+"n": 50,
+"loop": false,
+"src": "ACCAD G4 -spinning back kick.c3d 0.39-2.04s",
+"c": 26,
+"h": 28,
+"e": 49
+},
+"up@graven": {
+"off": 1689,
+"n": 47,
+"loop": false,
+"src": "ACCAD G6 -  axe kick.c3d 0.91-2.46s",
+"c": 22,
+"h": 24,
+"e": 46
+},
+"spin@graven": {
+"off": 1736,
+"n": 50,
+"loop": false,
+"src": "ACCAD G20 -  reverse spin cresent right.c3d 0.06-1.71s",
+"c": 26,
+"h": 28,
+"e": 49
+},
+"hook@graven": {
+"off": 1786,
+"n": 31,
+"loop": false,
+"src": "ACCAD E9 - body hook left.c3d 0.72-1.72s",
+"c": 13,
+"h": 15,
+"e": 30,
+"limb": "hL"
+},
+"kick@flailo": {
+"off": 1817,
+"n": 44,
+"loop": false,
+"src": "ACCAD G13-  cresent right.c3d 0.22-1.67s",
+"c": 21,
+"h": 23,
+"e": 43
+},
+"spin@flux": {
+"off": 1861,
+"n": 46,
+"loop": false,
+"src": "ACCAD G7 -  capoera.c3d 0.01-1.51s",
+"c": 20,
+"h": 22,
+"e": 45
+},
+"round@flux": {
+"off": 1907,
+"n": 49,
+"loop": false,
+"src": "ACCAD G16-  double kick.c3d 0.58-2.18s",
+"c": 22,
+"h": 24,
+"e": 48
+},
+"kick@volt": {
+"off": 1956,
+"n": 38,
+"loop": false,
+"src": "ACCAD G18-  push kick right.c3d 0.10-1.35s",
+"c": 16,
+"h": 18,
+"e": 37
+},
+"round@warden": {
+"off": 1994,
+"n": 44,
+"loop": false,
+"src": "ACCAD G9-  roundhouse right t2.c3d 0.23-1.68s",
+"c": 21,
+"h": 23,
+"e": 43
+},
+"block@kitsune": {
+"off": 2038,
+"n": 2,
+"loop": false,
+"src": "ACCAD E17 block middle high"
+},
+"cblock@kitsune": {
+"off": 2040,
+"n": 2,
+"loop": false,
+"src": "ACCAD E18 block middle low"
+},
+"win@kitsune": {
+"off": 2042,
+"n": 61,
+"loop": false,
+"src": "ACCAD D8 - bow to ready 0.0-2.0s"
+},
+"win@volt": {
+"off": 2103,
+"n": 106,
+"loop": false,
+"src": "ACCAD D10 - victory 2 1.0-4.5s"
+},
+"win@aerion": {
+"off": 2209,
+"n": 97,
+"loop": false,
+"src": "ACCAD D9 - victory 1 0.8-4.0s"
+},
+"win@graven": {
+"off": 2306,
+"n": 85,
+"loop": false,
+"src": "ACCAD D12 - ready to taunt two to ready 1.4-4.2s"
+},
+"win@flux": {
+"off": 2391,
+"n": 97,
+"loop": false,
+"src": "ACCAD D11 - ready to taunt one to ready 1.4-4.6s"
 }
 }
 }
