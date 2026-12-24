@@ -589,6 +589,22 @@ def takedown():
 add('takedown', takedown(), src_='hand-keyed', c=8, h=12, e=46, lin=1)
 
 
+# ---- throws / slams (attacker side): grip, lift overhead, hold, drive down into the floor. The engine plays it by
+# throw progress, so every hero's throw script (suplex, power slam, spike...) shares one readable lift-and-slam body line.
+def lift_slam():
+    def both(p, x, y, z, pole):
+        p.reach('R', p.hip + np.array([x, y, z]), pole); p.reach('L', p.hip + np.array([x, y, -z]), pole)
+    k1 = G().move(dx=0.08, dy=-0.10).turn_upper(Q(pitch=-14)); planted(k1); both(k1, 0.58, 0.55, 0.16, [0, -1, 0.3]); k1.head(pitch=10)
+    k2 = G().move(dx=0.02, dy=0.03).turn_upper(Q(pitch=14)); planted(k2); both(k2, 0.12, 1.42, 0.16, [-0.3, 0, 1]); k2.head(pitch=-16)
+    k3 = k2.copy(); k3.move(dy=0.015); both(k3, 0.06, 1.46, 0.16, [-0.3, 0, 1])
+    k4 = G().move(dx=0.14, dy=-0.30).turn_upper(Q(pitch=-42)); planted(k4)
+    k4.foot('L', d=[0.10, 0, 0], pole=[1, 0.2, -0.3]); both(k4, 0.80, 0.12, 0.16, [0, -1, 0.3]); k4.head(pitch=20)
+    k5 = k4.copy(); k5.move(dy=-0.02)
+    return keyed([(0, G(), 'lin'), (4, k1, 'smooth'), (16, k2, 'smooth'), (26, k3, 'lin'), (35, k4, 'in'), (40, k5, 'lin')])
+
+
+add('slam', lift_slam(), src_='hand-keyed')
+
 # ---- CMU motion capture (mocap.cs.cmu.edu, NSF EIA-0196217): real boxing and karate in place of the generic and
 # hand-keyed strikes. Each window starts and ends in the performer's guard; '#<joint>@<s>' faces the clip along the
 # strike at contact (boxers stand bladed, so hip facing would aim every punch off-line). L is the lead side.

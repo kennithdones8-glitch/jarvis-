@@ -109,8 +109,8 @@ const MV_ROUND=Object.assign({},MOVES.H,{k:'round',s:11,box:[30,200,128,52],dmg:
  MV_KNEE=Object.assign({},MOVES.HF,{k:'knee',box:[14,196,84,112],dash:5}),
  MV_REARUP=Object.assign({},MOVES.L3,{k:'rearUp',box:[16,236,80,110],kb:[7,-10],dash:2}),
  MV_TD={s:6,a:4,r:34,w:'crouch',k:'takedown',box:[10,130,96,130],dmg:96,stun:30,kb:[3,-1.5],knock:1,grab:1,td:1,unblock:1,fx:'punch',dash:7};
-const HERO_MV={warden:{H:MV_ROUND,GR:MV_TD},volt:{L3:MV_REARUP},flux:{H:MV_ROUND,HF:MV_KNEE},aerion:{L3:MV_REARUP},
- kitsune:{H:MV_ROUND,HF:MV_KNEE,GR:MV_TD},graven:{GR:MV_TD},flailo:{}};
+const HERO_MV={warden:{H:MV_ROUND,GD:MV_TD},volt:{L3:MV_REARUP},flux:{H:MV_ROUND,HF:MV_KNEE},aerion:{L3:MV_REARUP},
+ kitsune:{H:MV_ROUND,HF:MV_KNEE,GD:MV_TD},graven:{GD:MV_TD},flailo:{}};
 const K2D={overhand:'cross',rearUp:'up',round:'kick',spin:'kick',knee:'up',takedown:'low'}; // 2D stand-in poses (fallback renderer, hit timing)
 const mv=(f,k)=>(HERO_MV[f.id]&&HERO_MV[f.id][k])||MOVES[k];
 // second specials: down + special
@@ -259,6 +259,7 @@ function drawFighter(c,f,pose,opt={}){
   const sk=skel(f,pose,opt.portrait),s=sk.s,B=sk.B,D=palette(f),face=f.face,id=f.id;
   const ox=opt.portrait?0:f.x,oy=opt.portrait?0:f.y;
   c.save();c.translate(ox,oy);
+  if(f.st==='held'&&f.heldRot&&!opt.portrait){c.translate(0,-100);c.rotate(f.heldRot);c.translate(0,100)} // [throws]
   if(f.flashT>0&&!opt.ghost)c.scale(1.05,.96);
   if(opt.alpha!=null)c.globalAlpha=opt.alpha;
   FLAT=opt.ghost||null;
@@ -663,6 +664,37 @@ function guarding(o,a,m){
   const back=a.x>o.x?o.inp.left:o.inp.right;if(!back)return false;
   if(m&&m.low&&!o.inp.down)return false;if(m&&m.over&&o.inp.down)return false;return true;
 }
+// [throws] paired throws and slams: the attacker carries the victim along a scripted path (dx in front of the
+// attacker, dy = height of the victim's feet, rot = body roll in the attacker's frame, negative = back over the top);
+// damage lands on the impacts. Every hero has their own.
+const H2=Math.PI/2,ez=u=>u*u*(3-2*u);
+const THROWS={
+  warden:{name:'SUPLEX',n:32,hits:[32],end:-1,path:u=>{if(u<.25){const v=u/.25;return{dx:70-10*v,dy:40*ez(v),rot:-.3*v}}const v=(u-.25)/.75,a=Math.PI*ez(v);return{dx:60*Math.cos(a)-25*v,dy:40*(1-v)+175*Math.sin(a),rot:-.3-1.6*ez(v)}}},
+  graven:{name:'POWER SLAM',n:38,hits:[38],big:1,path:u=>{if(u<.42){const v=ez(u/.42);return{dx:60,dy:205*v,rot:-H2*v}}if(u<.66)return{dx:60,dy:205+6*Math.sin((u-.42)*40),rot:-H2};const v=(u-.66)/.34;return{dx:60+35*v,dy:211*(1-v*v),rot:-H2-.15*v}}},
+  kitsune:{name:'HIP TOSS',n:22,hits:[22],path:u=>{const a=Math.PI*ez(u);return{dx:58+62*(1-Math.cos(a))/2,dy:115*Math.sin(a),rot:1.75*ez(u)}}},
+  flux:{name:'GIANT SWING',n:46,hits:[46],kb:[17,-12],path:u=>{const th=3*Math.PI*ez(u),w=Math.min(1,u*6);return{dx:100*Math.cos(th),dy:15+60*w,rot:-H2*w}},fx:(f,o,t)=>{if(t%6===0)fx({k:'ring',x:f.x,y:f.y-80,col:f.def.c.glow,life:10,r:130})}},
+  volt:{name:'SHOCK SLAM',n:34,hits:[18,34],path:u=>{if(u<.3){const v=ez(u/.3);return{dx:65,dy:85*v,rot:0}}if(u<.7)return{dx:65+3*Math.sin(u*90),dy:85,rot:0};const v=(u-.7)/.3;return{dx:65+25*v,dy:85*(1-v*v),rot:-1.7*ez(v)}},fx:(f,o,t)=>{if(t>8&&t<26&&t%3===0){sparks(o.x,o.y-120,'#9ff0ff',6,5);G.shake=Math.max(G.shake,3)}}},
+  aerion:{name:'SKY SPIKE',n:30,hits:[30],big:1,path:u=>{const dy=u<.55?235*Math.sin(u/.55*H2):235*(1-Math.pow((u-.55)/.45,2));return{dx:60+25*u,dy,rot:-(H2+2*Math.PI)*ez(u)}}},
+  flailo:{name:'WHIP SLAM',n:48,hits:[16,32,48],path:(u,t)=>{const k=Math.min(2,Math.floor(t/16)),a=Math.PI*ez((t-16*k)/16),sg=k%2?-1:1,from=k%2?-1:1;return{dx:95*from*Math.cos(a),dy:150*Math.sin(a),rot:1.7*Math.cos(a)*sg*(k===0?Math.min(1,t/5):1)}}},
+};
+function startThrow(f,o,m){
+  const S=THROWS[f.id];f.thr={o,t:0,S,m,share:1/S.hits.length};o.st='held';o.t=0;o.vx=o.vy=0;o.move=null;o.combo=0;o.heldRot=0;
+  text(f.x,f.y-270,S.name,'#fff');fx({k:'ring',x:o.x,y:o.y-120,col:'#fff',life:14,r:120});sfx.whoosh();return true}
+function stepThrow(f){
+  const T=f.thr,o=T.o,S=T.S;
+  if(f.st!=='attack'||o.st!=='held'){if(o.st==='held'){o.st='air';o.grounded=false;o.vy=-4;o.heldRot=0}f.thr=null;return}
+  T.t++;const p=S.path(Math.min(1,T.t/S.n),T.t);
+  o.x=clamp(f.x+f.face*p.dx,70,STAGE_W-70);o.y=GROUND-Math.max(0,p.dy);o.grounded=p.dy<=0;o.vx=o.vy=0;o.heldRot=p.rot*f.face;o.face=-f.face;
+  if(S.fx)S.fx(f,o,T.t);
+  if(S.hits.includes(T.t)){
+    const last=T.t>=S.n;dust(o.x,GROUND,last?18:10);G.shake=Math.max(G.shake,S.big&&last?20:last?14:8);
+    if(S.big&&last){fx({k:'shock',x:o.x,y:GROUND,r:300,col:f.def.c.glow,life:22});sfx.boom()}
+    o.st='hit';o.grounded=true;const mv=Object.assign({},T.m,{dmg:Math.round(T.m.dmg*T.share*(S.big?1.15:1)),unblock:1,knock:last?1:0,kb:last?(S.kb||[2,-3]):[0,0],stun:40});
+    applyHit(f,o,mv,o.x,GROUND-60);o.heldRot=0;
+    if(!last){o.st='held';o.vx=o.vy=0;o.grounded=true;return}
+    if(S.end===-1||(o.x-f.x)*f.face<0)f.face=-f.face; // victim landed behind: turn to face them
+    f.thr=null;f.mf=f.move.s+f.move.a;}  // continue with the move's recovery
+}
 function applyHit(a,o,m,x,y){
   if(o.st==='dash'&&o.inv>0)return false;
   if(guarding(o,a,m)&&!m.unblock){
@@ -700,7 +732,9 @@ function updFighter(f,o){
   if(f.pull){const d=f.pull.to.x+f.pull.to.face*90-f.x;f.x+=clamp(d,-14,14);if(--f.pull.t<=0||Math.abs(d)<10)f.pull=null}
   const free=['idle','walk','crouch','block','cblock'].includes(f.st);
   if(f.st==='super'||f.st==='cine')return;
-  if(f.st==='intro'||f.st==='win'||f.st==='lose'){if(f.st==='lose'){}f.vx*=.8;return}
+  if(f.st==='intro'||f.st==='win'||f.st==='lose'){if(f.st==='lose'){}f.vx*=.8;f.thr=null;if(f.st!=='lose')f.heldRot=0;return}
+  if(f.thr){stepThrow(f);return}
+  if(f.st==='held')return;
   // air physics
   if(!f.grounded){f.vy+=f.st==='air'?.75:.85;f.y+=f.vy;f.x+=f.vx;
     if(f.move&&f.move.fly&&f.mf>=f.move.s&&f.mf<f.move.s+f.move.a){f.vy=0;f.y-=0}
@@ -732,8 +766,9 @@ function updFighter(f,o){
     if(f.mf===m.s){if(m.proj)spawnProj(f,m.proj);if(m.beam){sfx.beam();G.shake=Math.max(G.shake,4)}if(m.throwProp){if(G.prop&&G.prop.alive){G.prop.alive=false;spawnProj(f,'prop')}}if(!m.proj&&!m.beam&&!m.throwProp)sfx.whoosh()}
     if(f.mf>=m.s&&f.mf<m.s+m.a&&!f.hitDone){const p=(!m.grab||(o.grounded&&o.st!=='air'))?boxHit(f,m,o):null;if(p){f.hitDone=true;
       if(m.td){o.x=clamp(f.x+f.face*80,70,STAGE_W-70);text(f.x,f.y-270,'TAKEDOWN','#fff');dust(o.x,GROUND,12);G.shake=Math.max(G.shake,9)}
+      else if(m.grab&&THROWS[f.id]&&o.hp>0){f.hitLanded=startThrow(f,o,m)}
       else if(m.grab){o.x=clamp(f.x-f.face*70,70,STAGE_W-70);f.face=-f.face;text(f.x,f.y-270,'THROW','#fff');fx({k:'ring',x:o.x,y:o.y-120,col:'#fff',life:14,r:120})}
-      f.hitLanded=applyHit(f,o,m,p[0],p[1])}}
+      if(!f.thr)f.hitLanded=applyHit(f,o,m,p[0],p[1])}}
     if(m.td&&f.hitLanded&&(f.mf===m.s+m.a+11||f.mf===m.s+m.a+17)){const gx=f.x+f.face*80;sparks(gx,GROUND-26,'#ffffff',8,6);G.shake=Math.max(G.shake,5);sfx.hit(false)} // ground strikes on top
     // cancels on hit
     if(f.hitDone&&f.hitLanded&&f.mf>=m.s+1){const want=inp.specialP?'SP':inp.superP&&canEX(f)?'EX':inp.superP?'SU':inp.heavyP?(inp.down?'SW':toward?'HF':away?'HB':'H'):inp.lightP?(m.key==='L1'?'L2':m.key==='L2'?(toward?'TL':'L3'):null):null;
@@ -757,7 +792,7 @@ function updFighter(f,o){
   if(inp.superP&&canEX(f)){startMove(f,'SP',special(f,inp.down,true));return}
   if(inp.specialP){startMove(f,'SP',special(f,inp.down));return}
   const near=Math.abs(o.x-f.x)<120*f.def.scale&&o.grounded&&!['down','rise','air'].includes(o.st);
-  if(inp.interactP&&near){startMove(f,'GR',mv(f,'GR'));return}
+  if(inp.interactP&&near){const td=inp.down&&HERO_MV[f.id]&&HERO_MV[f.id].GD;startMove(f,'GR',td?HERO_MV[f.id].GD:MOVES.GR);return} // grab = signature throw; down+grab = takedown
   if(inp.interactP&&G.prop&&G.prop.alive&&Math.abs(G.prop.x-f.x)<110){startMove(f,'TH',MOVES.TH);return}
   if(inp.heavyP){const k=inp.down?'SW':toward?'HF':away?'HB':'H';startMove(f,k,mv(f,k));return}
   if(inp.lightP){const k=inp.down?'LL':toward?'TL':'L1';startMove(f,k,mv(f,k));return}
@@ -786,6 +821,7 @@ function poseOf(f){
     case 'jump':p=mix(POSE.jump,POSE.idle,clamp((f.vy+4)/20,0,.5));break;
     case 'hit':{const u=clamp(f.t/18,0,1);p=mix(POSE.idle,POSE[f.hitPose||'hit'],f.t<3?1.25:1-u*.4);if(f.t<3)f.snap=true;break}
     case 'air':p=mix(POSE.hit,POSE.fall,clamp(f.t/14,0,1));break;
+    case 'held':p=mix(POSE.hit,POSE.fall,.8);break;
     case 'down':p=POSE.down;break;case 'rise':p=mix(POSE.down,POSE.rise,ease(clamp(f.t/18,0,1)));break;
     case 'win':p=mix(POSE.idle,POSE.win,clamp(f.t/20,0,1));break;case 'lose':p=POSE.down;break;
     case 'intro':p=mix(POSE.intro,POSE.idle,clamp(f.t/50,0,1));break;

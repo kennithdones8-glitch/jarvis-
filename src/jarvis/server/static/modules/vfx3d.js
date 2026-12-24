@@ -293,7 +293,7 @@ export function createVFX(ctx) {
         // lock onto the limb that is moving fastest (relative to the hips), as the 2D swoosh does
         if (rb.hasPrev) { let best = -1, bi = -1; for (let i = 0; i < 4; i++) { const d = cand[i].distanceToSquared(rb.prev[i]); if (d > best) { best = d; bi = i; } } if (best > 36) rb.limb = bi; }
       }
-      if (weapon) rb.limb = 9;
+      if (weapon) rb.limb = 9; else if (rb.limb >= 4) rb.limb = -1; // blade put away mid-move: back to limb tracking
       if (rb.limb >= 0 && clock !== rb.lastT) {
         rb.lastT = clock;
         const s = rb.H[rb.head = (rb.head + 1) % NS]; s.t = clock;

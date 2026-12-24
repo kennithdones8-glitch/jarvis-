@@ -294,8 +294,14 @@
 "e": 46,
 "lin": 1
 },
-"jab@kitsune": {
+"slam": {
 "off": 1176,
+"n": 41,
+"loop": false,
+"src": "hand-keyed"
+},
+"jab@kitsune": {
+"off": 1217,
 "n": 31,
 "loop": false,
 "src": "CMU 135/135_09.bvh 8.60-9.60s",
@@ -305,7 +311,7 @@
 "limb": "hL"
 },
 "round@kitsune": {
-"off": 1207,
+"off": 1248,
 "n": 40,
 "loop": false,
 "src": "CMU 135/135_11.bvh 12.60-13.90s",
@@ -314,7 +320,7 @@
 "e": 39
 },
 "jab@warden": {
-"off": 1247,
+"off": 1288,
 "n": 32,
 "loop": false,
 "src": "CMU 014/14_03.bvh 26.75-27.80s",
@@ -324,7 +330,7 @@
 "limb": "hL"
 },
 "kick@graven": {
-"off": 1279,
+"off": 1320,
 "n": 40,
 "loop": false,
 "src": "CMU 135/135_04.bvh 6.20-7.50s",
@@ -333,7 +339,7 @@
 "e": 39
 },
 "kick@aerion": {
-"off": 1319,
+"off": 1360,
 "n": 49,
 "loop": false,
 "src": "CMU 090/90_05.bvh 1.70-3.30s",
@@ -342,7 +348,7 @@
 "e": 48
 },
 "jab@graven": {
-"off": 1368,
+"off": 1409,
 "n": 32,
 "loop": false,
 "src": "CMU 014/14_03.bvh 26.75-27.80s",
@@ -352,7 +358,7 @@
 "limb": "hL"
 },
 "cross@graven": {
-"off": 1400,
+"off": 1441,
 "n": 46,
 "loop": false,
 "src": "CMU 015/15_13.bvh 52.50-54.00s",
@@ -362,7 +368,7 @@
 "limb": "hR"
 },
 "cross@flux": {
-"off": 1446,
+"off": 1487,
 "n": 32,
 "loop": false,
 "src": "CMU 080/80_10.bvh 2.05-3.10s",

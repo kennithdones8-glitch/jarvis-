@@ -200,6 +200,7 @@ function choose(hero, f, cs) {
       return { key: 'air', clip: 'air', t: cs.jumpT * 0.5, fade: 8 };
     }
     case 'attack': {
+      if (f.thr && C.slam) { const S = f.thr.S; return { key: 'thr' + cs.moveN, clip: 'slam', t: Math.min(1, f.thr.t / S.n) * (C.slam.n - 1), fade: 3 }; } // [throws]
       const m = f.move, base = m && ATK[m.k], nm = base && C[base + '@' + hero.id] ? base + '@' + hero.id : base; // per-hero style variant
       if (!nm || !C[nm]) return null;
       const c = C[nm];
@@ -211,6 +212,7 @@ function choose(hero, f, cs) {
       const t0 = nm === 'hitC' ? 4 : 2, t = t0 + f.t * (f.t < 4 ? 0.9 : 0.55);
       return { key: 'hit' + cs.hitN, clip: nm, t: Math.min(t, n - 1), fade: 1 };
     }
+    case 'held': return { key: 'held', clip: 'hitC', t: 6, fade: 4 }; // [throws] carried: braced, limbs loose
     case 'air': return { key: 'knock', clip: 'knock', t: Math.min(f.t * 0.55, 7.5), fade: 3 };
     case 'down': {
       if (f.hp > 0 && f.t >= 26) return { key: 'getup', clip: 'getup', t: (f.t - 26) * 1.3, fade: 7 };

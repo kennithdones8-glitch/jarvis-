@@ -1003,6 +1003,8 @@ class Hero {
     if (Anim.between(this.anim, this, f)) return; // no new engine step: interpolate the last two
     const sk = A.skel(f, pose, !!this.portrait), face = f.face, k = this.k, B = this.bones, s = this.s;
     this.rig.position.set(ox, GROUND - oy, 0); this.rig.scale.set(face, 1, 1);
+    { const hr = f.st === 'held' && f.heldRot ? -f.heldRot : 0; this.rig.rotation.z = hr; // [throws] roll the held fighter about the hips
+      if (hr) { const Hh = this.J.pelvis.y + this.lift; this.rig.position.x += Hh * Math.sin(hr); this.rig.position.y += Hh - Hh * Math.cos(hr); } }
     const P0 = this.fk(f, sk), P = Clips.drive(this, f, sk, P0); // [anim2] clip pose (falls back to fk)
     if (this.stretchy && P !== P0) { const sw = P.lead === 2; P[1].st = P0[sw ? 2 : 1].st; P[2].st = P0[sw ? 1 : 2].st; } // [outfits] keep Flailo's stretch on clip poses
     Anim.shapePose(this.anim, this, f, P, ox, oy); // lean, recoil, landing squash, look-at
