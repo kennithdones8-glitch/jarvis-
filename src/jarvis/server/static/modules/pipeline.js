@@ -18,7 +18,7 @@ const PRESETS = {
   //        pixel ratio cap, MSAA samples, shadow map, bloom, reflector scale, contact shadows
   low:    { pr: 1.0, samples: 0, shadow: 1024, bloom: false, refl: 0.35, fxaa: true, sharp: 0.35, ao: 0, dof: 0 },
   medium: { pr: 1.5, samples: 2, shadow: 1024, bloom: true, refl: 0.5, fxaa: false, sharp: 0.7, ao: 8, dof: 10 },
-  high:   { pr: 2.0, samples: 4, shadow: 2048, bloom: true, refl: 1.0, fxaa: false, sharp: 0.85, ao: 12, dof: 16 },
+  high:   { pr: 2.0, ss: 1.5, samples: 4, shadow: 2048, bloom: true, refl: 1.0, fxaa: false, sharp: 0.85, ao: 12, dof: 16 },
 };
 const TIERS = ['low', 'medium', 'high'];
 
@@ -230,7 +230,7 @@ export function createPipeline(ctx) {
   // The chain renders into readBuffer only (RenderPass and bloom do not swap; the last pass goes to the screen),
   // so the second target never gets allocated. It must not be multisampled in case a pass that swaps is added.
   composer.renderTarget1.samples = 0;
-  const sceneDepth = composer.renderTarget2.depthTexture = new T.DepthTexture(4, 4); sceneDepth.type = T.UnsignedIntType; // the composer renders the scene into its read buffer (renderTarget2)
+  let sceneDepth = composer.renderTarget2.depthTexture = new T.DepthTexture(4, 4); sceneDepth.type = T.UnsignedIntType; // the composer renders the scene into its read buffer (renderTarget2)
   const renderPass = new T.RenderPass(scene, cam);
   composer.addPass(renderPass);
   const cinema = new T.ShaderPass({ uniforms: {
@@ -462,7 +462,7 @@ export function createPipeline(ctx) {
   }
 
   // ---------------------------------------------------------------- quality
-  function effectivePR() { const P = PRESETS[tier]; const cap = Math.min(dpr, P.pr); return quality === 'auto' ? Math.max(Math.min(1, cap), Math.min(cap, cap * prScale)) : cap; } // [crisp] auto never renders below one pixel per screen point
+  function effectivePR() { const P = PRESETS[tier]; const cap = Math.min(P.pr, Math.max(dpr, P.ss || 1)); /* [sharp] high supersamples 1.5x on ordinary 1x monitors */ return quality === 'auto' ? Math.max(Math.min(1, cap), Math.min(cap, cap * prScale)) : cap; } // [crisp] auto never renders below one pixel per screen point
   function applyQuality() {
     const P = PRESETS[tier];
     const samples = canFloatMSAA ? P.samples : 0;
@@ -473,8 +473,7 @@ export function createPipeline(ctx) {
     bloom.enabled = P.bloom;
     cineDefs(P.ao, P.dof);
     R.setPixelRatio(effectivePR());
-    if (cssW) { R.setSize(cssW, cssH, false); composer.setPixelRatio(R.getPixelRatio()); composer.setSize(cssW, cssH); }
-    out.uniforms.uTexel.value.set(1 / Math.max(1, cssW * R.getPixelRatio()), 1 / Math.max(1, cssH * R.getPixelRatio()));
+    if (cssW) sizeTargets();
     cinema.uniforms.uTexel.value.copy(out.uniforms.uTexel.value); cinema.uniforms.uDofPx.value = 4.5 * Math.max(1, cssH * R.getPixelRatio()) / 720;
     applyShadowSize();
     stage?.setReflectorScale?.(P.refl * (quality === 'auto' ? Math.min(1, prScale + 0.15) : 1));
@@ -532,10 +531,25 @@ export function createPipeline(ctx) {
     if (!w || !h) return;
     cssW = w; cssH = h;
     R.setPixelRatio(effectivePR());
-    R.setSize(w, h, false);
-    composer.setPixelRatio(R.getPixelRatio());
-    composer.setSize(w, h);
-    out.uniforms.uTexel.value.set(1 / (w * R.getPixelRatio()), 1 / (h * R.getPixelRatio()));
+    sizeTargets();
+    cinema.uniforms.uTexel.value.copy(out.uniforms.uTexel.value);
+  }
+  // [fb-fix] render targets in whole device pixels, matching the canvas. A fractional CSS size times the pixel ratio
+  // (125%/150% display scaling, supersampling) gave fractional target sizes that drivers round differently per
+  // attachment: "framebuffer incomplete" and a black frame.
+  function sizeTargets() {
+    R.setSize(cssW, cssH, false);
+    const pw = R.domElement.width, ph = R.domElement.height;
+    composer.setPixelRatio(1); composer.setSize(pw, ph);
+    // [fb-fix] a resized render target kept its depth texture at the old size on the GPU, so the MSAA resolve
+    // framebuffer was incomplete (black frame) after any mid-game resolution change, e.g. the governor stepping a
+    // Retina screen from 2x to 1.5x. Give it a fresh depth texture at the new size.
+    const rt2 = composer.renderTarget2;
+    if (sceneDepth.userData.w !== pw || sceneDepth.userData.h !== ph) {
+      const old = sceneDepth; sceneDepth = new T.DepthTexture(pw, ph); sceneDepth.type = T.UnsignedIntType; sceneDepth.userData.w = pw; sceneDepth.userData.h = ph;
+      rt2.depthTexture = sceneDepth; rt2.dispose(); old.dispose(); cinema.uniforms.tDepth.value = sceneDepth;
+    }
+    out.uniforms.uTexel.value.set(1 / Math.max(1, pw), 1 / Math.max(1, ph));
   }
 
   // ---------------------------------------------------------------- offscreen snapshots (portraits) on the main context
