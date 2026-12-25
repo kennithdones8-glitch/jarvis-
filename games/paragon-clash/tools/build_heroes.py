@@ -240,7 +240,8 @@ THIN = {'hair', 'eyes', 'brows', 'lashes'}
 def bake_surface(hid, spec, layers, body_pos, body_tris):
     """Ambient occlusion for every outfit layer against the whole assembled hero (body + all layers), plus curvature
     for armour edge wear / cavity grime. Writes AO into the R channel of a packed occlusion-roughness-metal map."""
-    import bpy  # noqa: F401  (makes mathutils importable)
+    try: import bpy  # noqa: F401  (makes mathutils importable)
+    except ImportError: print('    (no Blender module: occlusion bake skipped; reused layers keep their earlier bake)'); return
     from mathutils.bvhtree import BVHTree
     from mathutils import Vector
     verts, polys, off = [tuple(p) for p in body_pos], [tuple(t) for t in body_tris], len(body_pos)
@@ -405,6 +406,27 @@ def bake_design(fn, S, vp, vn, vb, vu, idx, J, sculpt=None):
     return C, E, H[..., 0], cov
 
 
+# REUSE_DIR (+ REUSE_SPEC, the heroes.json that built it): a layer whose spec is unchanged is copied from that earlier
+# build (geometry, weights, material, textures) instead of rebuilt, so heavy layers need no Blender decimation again
+REUSE, REUSE_SPEC = os.environ.get('REUSE_DIR'), (json.load(open(os.environ['REUSE_SPEC'])) if os.environ.get('REUSE_SPEC') else {})
+def reuse_layer(hero, spec):
+    old = [l for l in REUSE_SPEC.get(hero, {}).get('layers', []) if l['slot'] == spec['slot']]
+    if not REUSE or not old or json.dumps(old[0], sort_keys=True) != json.dumps(spec, sort_keys=True): return None
+    meta = json.load(open(f'{REUSE}/{hero}.json')); buf = open(f'{REUSE}/{hero}.bin', 'rb').read()
+    L = next((l for l in meta['layers'] if l['slot'] == spec['slot']), None)
+    if L is None: return None
+    n = L['count']; h = L.get('fmt') == 'h'
+    pos = (np.frombuffer(buf, np.float16, n * 3, L['pos']) if h else np.frombuffer(buf, np.float32, n * 3, L['pos'])).reshape(n, 3).astype(np.float32)
+    nrm = (np.frombuffer(buf, np.int8, n * 3, L['nrm']).astype(np.float32) / 127 if h else np.frombuffer(buf, np.float32, n * 3, L['nrm'])).reshape(n, 3)
+    uv = (np.frombuffer(buf, np.float16, n * 2, L['uv']) if h else np.frombuffer(buf, np.float32, n * 2, L['uv'])).reshape(n, 2).astype(np.float32)
+    idx = np.frombuffer(buf, np.uint16 if L['indexType'] == 'u16' else np.uint32, L['indexCount'], L['index']).astype(np.uint32)
+    si = np.frombuffer(buf, np.uint8, n * 4, L['skinIndex']).reshape(n, 4).copy(); sw = np.frombuffer(buf, np.uint8, n * 4, L['skinWeight']).reshape(n, 4).copy()
+    import shutil
+    for k in ('map', 'normalMap', 'ormMap', 'emissiveMap'):
+        if isinstance(L['mat'].get(k), str): shutil.copy(f"{REUSE}/{L['mat'][k]}", f"{OUT}/{L['mat'][k]}")
+    print('   ', spec['slot'], 'reused')
+    return {'pos': pos, 'nrm': nrm, 'uv': uv, 'idx': idx, 'si': si, 'sw': sw, 'mat': L['mat'], 'slot': spec['slot'], 'reused': True}
+
 def build_layer(hero, spec, P, delete):
     folder = f"{ASSETS}/{spec['asset']}"
     credit(folder)
@@ -412,6 +434,8 @@ def build_layer(hero, spec, P, delete):
     clo_path = next(f for f in os.listdir(folder) if f.endswith('.mhclo'))
     clo = parse_mhclo(f'{folder}/{clo_path}')
     if spec.get('hides_body', True): delete.update(clo['delete'])
+    R = reuse_layer(hero, spec)
+    if R is not None: return R
     v, vt, faces = parse_obj(f"{folder}/{clo['obj']}")
     assert len(v) == len(clo['refs']), (spec['asset'], len(v), len(clo['refs']))
     pos = fit(clo, P)
@@ -589,3 +613,7 @@ with open(f'{OUT}/CREDITS.md', 'w') as fh:
              '(static.makehumancommunity.org/assets/assetpacks), fitted, recoloured and re-textured by mh/build_heroes.py.\n'
              'Costume designs (panels, stripes, emblems, glow lines) are original, baked by mh/designs.py.\n\n| Asset | Author | Licence |\n|---|---|---|\n')
     for k, (a, lic) in sorted(CREDITS.items()): fh.write(f'| {k} | {a} | {lic} |\n')
+    det = sorted(f for f in os.listdir(f'{OUT}/tex') if f.startswith('detail-'))
+    if det:  # costume micro-detail maps (mh/build_detail.py)
+        fh.write('\nCostume material detail maps (tex/detail-*.webp) are derived from ambientCG scans (ambientcg.com), CC0:\n'
+                 'Fabric004, Fabric061, Fabric081C, Leather033A, Leather026, Metal009, Metal027, Metal012, Rubber004, MetalPlates006.\n')

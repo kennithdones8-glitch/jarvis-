@@ -2,6 +2,7 @@
 // each a skinned mesh sharing the hero's skeleton, with real colour / normal / roughness-metal texture maps.
 // Files: heroes/index.json (ids), heroes/<id>.json + .bin, heroes/tex/*.webp — all local, loaded once at start.
 
+import { initCostume, applyCostume } from './costume.js';
 const texCache = new Map();
 // comic-book kicker rim: a view-dependent edge light on every hero material, coloured per side from the stage's rim lights
 export const RIM = { uRimA: { value: null }, uRimB: { value: null }, uRimK: { value: 0 } };
@@ -35,7 +36,7 @@ const uvCount = () => BODY_VERTS * 2;
 export async function loadOutfits(T, base) {
   let ids = [];
   try { ids = await fetch(new URL('heroes/index.json', base)).then(r => r.json()); } catch (e) { return {}; }
-  const loader = new T.TextureLoader();
+  const loader = new T.TextureLoader(); initCostume(T, base);
   const tex = (path, srgb) => {
     const key = path + (srgb ? ':s' : ':l');
     if (!texCache.has(key)) {
@@ -80,7 +81,7 @@ export async function loadOutfits(T, base) {
 }
 
 // one material per layer; tuned per surface type (fabric, armour, leather) via the build spec
-function layerMaterial(T, L) {
+function layerMaterial(T, L, heroId) {
   const m = L.mat, mx = L.maps;
   const mat = new T.MeshPhysicalMaterial({
     color: new T.Color(m.color || '#ffffff'),
@@ -106,6 +107,7 @@ function layerMaterial(T, L) {
     mat.sheen = 0.35; mat.sheenRoughness = 0.5; mat.sheenColor = new T.Color(0.32, 0.32, 0.34); // neutral, low: cloth edge glow without lifting dark suits
     mat.specularIntensity = 0.75; mat.roughness = Math.min(mat.roughness, mx.roughnessMap ? 1.1 : 0.72);
   }
+  applyCostume(T, mat, L, heroId); // [costume] the fighter's own material look + micro-detail
   mat.userData.baseEmissive = mat.emissive.clone(); // hit flashes add on top of the costume's own glow
   return addRim(T, mat);
 }
@@ -127,7 +129,7 @@ export function buildOutfit(T, outfit, k, skeleton, bindMatrix, parent, opt) {
       g.setAttribute('skinWeight', new T.BufferAttribute(L.sw, 4, true));
     }
     g.setIndex(new T.BufferAttribute(L.index, 1));
-    const mat = layerMaterial(T, L);
+    const mat = layerMaterial(T, L, outfit.id);
     const sm = new T.SkinnedMesh(g, mat);
     sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false; sm.name = 'outfit-' + L.slot;
     parent.add(sm); sm.bind(skeleton, bindMatrix);

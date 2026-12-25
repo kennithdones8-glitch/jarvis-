@@ -1200,6 +1200,7 @@ function heroFor(f, key = f) {
   return h;
 }
 function placeCamera(cx, cy, z, shakeX = 0, shakeY = 0) {
+  if (window.__camDebug) { const d = window.__camDebug; cx = d.x ?? cx; cy = d.y ?? cy; z = d.z ?? z; } // test harness close-ups only
   const D = (H / 2) / Math.tan(T.MathUtils.degToRad(cam.fov / 2)) / z;
   const yc = -cy + (0.33 * H) / z;
   cam.position.set(cx + shakeX / z, yc - shakeY / z, D); cam.lookAt(cx + shakeX / z, yc - shakeY / z, 0);

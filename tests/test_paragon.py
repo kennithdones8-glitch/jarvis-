@@ -65,7 +65,7 @@ MODULES = ("arena-roof", "arena-forge", "arena-neon", "pipeline", "vfx3d", "anim
 
 def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(dash):
     d, *_ = dash
-    for name in MODULES + ("city-kit",):
+    for name in MODULES + ("city-kit", "costume"):
         path = f"/static/modules/{name}.js"
         assert call(d, path)[0] == 200 and call(d, path, cookie=False)[0] == 401
     for bad in ("/static/modules/other.js", "/static/modules/../app.py", "/static/modules/pipeline.js.map"):
@@ -75,7 +75,8 @@ def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(da
         assert f"from './modules/{name}.js'" in js
     assert "from './city-kit.js'" in (STATIC / "modules" / "arena-roof.js").read_text()
     assert "from './city-kit.js'" in (STATIC / "modules" / "arena-neon.js").read_text()
-    for name in MODULES + ("city-kit",):
+    assert "from './costume.js'" in (STATIC / "modules" / "outfits.js").read_text()
+    for name in MODULES + ("city-kit", "costume"):
         code = (STATIC / "modules" / f"{name}.js").read_text()
         for banned in ("XMLHttpRequest", "WebSocket", "http://", "https://", "eval(", "new Function", "innerHTML"):
             assert banned not in code, (name, banned)
@@ -88,6 +89,9 @@ def test_the_3d_modules_are_served_only_by_name_and_load_nothing_from_outside(da
         elif name == "gear3d":  # hero gear: no fetch; GLTFLoader reads only the game's own assets/heroes-gear folder
             assert not fetches, fetches
             assert re.findall(r"new URL\(([^)]*)\)", code) == ["`../assets/heroes-gear/${id}.glb`, import.meta.url"]
+        elif name == "costume":  # costume detail maps: no fetch; TextureLoader reads only the game's own heroes/tex folder
+            assert not fetches, fetches
+            assert re.findall(r"new URL\(([^)]*)\)", code) == ["`heroes/tex/detail-${fam}.webp`, base"]
         elif name == "city-kit":  # the city kit reads only the game's own assets/arena-city folder
             assert fetches == ["BASE + 'models/' + name + '.glb'"], fetches
             assert "const BASE = new URL('../assets/arena-city/', import.meta.url).href;" in code

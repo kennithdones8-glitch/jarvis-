@@ -176,12 +176,12 @@ function readInput(map,alt,touch){
 // ---------------------------------------------------------------- skeleton (heroic proportions: about eight heads tall)
 const add=(a,b)=>[a[0]+b[0],a[1]+b[1]];
 const DESIGN={
-  warden:{suit:'#2a303d',plate:'#3d4759',dark:'#10141c',accent:'#3ff0e0',glove:'#151a23',boot:'#151a23',belt:'#8a7640',cape:'#0b0f16',skin:'#c99a7a',head:'cowl',armor:1,emblem:'eye',build:{sh:1.12,chest:1.08,waist:.9,arm:1.04}},
+  warden:{suit:'#2a303d',plate:'#3d4759',dark:'#10141c',accent:'#3ff0e0',glove:'#151a23',boot:'#151a23',belt:'#8a7640',skin:'#c99a7a',head:'cowl',armor:1,emblem:'eye',build:{sh:1.12,chest:1.08,waist:.9,arm:1.04}},
   volt:{suit:'#1c58b8',plate:'#e8edf6',dark:'#0a214c',accent:'#7fe0ff',glove:'#e8edf6',boot:'#0d2a5c',belt:'#0a214c',head:'helm',armor:1,emblem:'core',build:{sh:1.16,chest:1.1,waist:.92}},
   flux:{suit:'#252a3a',plate:'#6d3fe0',dark:'#11131b',accent:'#9dff4a',glove:'#1b1e2a',boot:'#3a3f55',belt:'#6d3fe0',skin:'#b98563',hair:'#173022',head:'kid',emblem:'crystal',build:{sh:.95,chest:.92,waist:.92,arm:.95,torso:.95,head:1.1}},
   aerion:{suit:'#d22f38',plate:'#f1ece2',dark:'#62101a',accent:'#ffd86a',glove:'#f1ece2',boot:'#f1ece2',belt:'#ffd86a',skin:'#e2b48f',hair:'#f2c14e',head:'hero',emblem:'wing',build:{sh:1.2,chest:1.16,waist:.9,arm:1.1,leg:1.03}},
   kitsune:{suit:'#1c1c23',plate:'#30303b',dark:'#09090c',accent:'#ff7a1a',glove:'#30303b',boot:'#30303b',belt:'#ff7a1a',skin:'#d4a07c',head:'fox',emblem:'slash',build:{sh:.94,chest:.95,waist:.8,arm:.94,leg:1.04}},
-  graven:{suit:'#3a1f5e',plate:'#5d3d8c',dark:'#160a26',accent:'#c77dff',glove:'#25133d',boot:'#25133d',belt:'#9a86bd',cape:'#190c29',head:'crown',armor:1,emblem:'void',build:{sh:1.32,chest:1.28,waist:1.12,arm:1.22,leg:1.12,torso:1.05}},
+  graven:{suit:'#3a1f5e',plate:'#5d3d8c',dark:'#160a26',accent:'#c77dff',glove:'#25133d',boot:'#25133d',belt:'#9a86bd',head:'crown',armor:1,emblem:'void',build:{sh:1.32,chest:1.28,waist:1.12,arm:1.22,leg:1.12,torso:1.05}},
   flailo:{suit:'#ff6a1a',plate:'#ffd400',dark:'#a8360a',accent:'#ffb21f',glove:'#ffd400',boot:'#a8360a',belt:'#ffd400',head:'tube',emblem:'sale',tube:1,build:{sh:.9,chest:.86,waist:.98,arm:.88,leg:.95}}};
 function BUILD(f){const b=Object.assign({sh:1,chest:1,waist:1,arm:1,leg:1,torso:1,head:1},DESIGN[f.id].build);
   if(f.beast)for(const k of ['sh','chest','arm','leg'])b[k]*=1.18;return b}

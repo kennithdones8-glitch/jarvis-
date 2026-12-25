@@ -8,6 +8,9 @@ Builds the 3D hero outfits served from `src/jarvis/server/static/heroes/`, fully
   (Blender decimate) and writes compact binaries (half-float positions/UVs, 8-bit normals) plus WebP textures.
 * `designs.py`: the original costume designs (panels, stripes, emblems, glow lines), one function per hero.
 * `heroes.json`: which asset, colour, material and design each hero layer uses.
+* `build_detail.py`: packs CC0 ambientCG scans into tileable costume micro-detail maps (`tex/detail-<family>.webp`:
+  normal XY, roughness and cavity variation). The game's `modules/costume.js` picks one family and the surface
+  settings per fighter and slot (carbon weave, leather, brushed or worn metal, knit, rubber).
 
 ## Rebuild
 
@@ -16,7 +19,13 @@ Builds the 3D hero outfits served from `src/jarvis/server/static/heroes/`, fully
    output lists every asset with its author and licence, so a non-CC0 asset is easy to spot.
 2. Create a Python venv with `bpy`, `numpy` and `pillow` (`pip install bpy numpy pillow`).
 3. `python build_heroes.py <folder with base.obj, default.mhskel, default_weights.mhw> <assets folder> <output folder> [hero ids]`
-4. Copy the output to the game's `heroes/` folder and run `tests/test_paragon.py`.
+4. `python rig/outfit_weights.py <folder with bodies.json/bin> <output folder>` adds the 38-bone skin weights.
+5. `python build_detail.py <ambientCG 1K-JPG folders> <output folder>/tex` writes the costume detail maps.
+6. Copy the output to the game's `heroes/` folder and run `tests/test_paragon.py`.
+
+Without `bpy`, set `REUSE_DIR` (an earlier output folder) and `REUSE_SPEC` (the `heroes.json` that built it):
+layers whose spec is unchanged are copied from that build, so only new or changed layers are fitted (the
+occlusion bake is skipped for them).
 
 ## Orbital Forge arena textures and models (`forge/`)
 

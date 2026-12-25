@@ -59,33 +59,64 @@
    },
    {
     "slot": "cowl",
-    "asset": "clothes/culturalibre_hero_mask_5",
+    "asset": "clothes/culturalibre_hero_mask_1",
     "recolor": {
      "tint": [
-      60,
-      64,
-      76
-     ],
-     "gain": 1.2
-    },
-    "rough": 0.5,
-    "metal": 0.1,
-    "tex": 512
-   },
-   {
-    "slot": "gloves",
-    "asset": "clothes/culturalibre_hero-heroine_gloves_3",
-    "recolor": {
-     "tint": [
-      60,
-      62,
-      70
+      44,
+      48,
+      56
      ],
      "gain": 1.1
     },
     "rough": 0.5,
-    "metal": 0.05,
+    "metal": 0.0,
     "tex": 512
+   },
+   {
+    "slot": "hood",
+    "asset": "clothes/donitz_monk_robe_hood",
+    "recolor": {
+     "tint": [
+      58,
+      62,
+      72
+     ],
+     "gain": 1.15
+    },
+    "rough": 0.9,
+    "metal": 0.0,
+    "tex": 1024,
+    "hides_body": false
+   },
+   {
+    "slot": "gloves",
+    "asset": "clothes/culturalibre_hero-heroine_gloves_1",
+    "recolor": {
+     "tint": [
+      52,
+      50,
+      48
+     ],
+     "gain": 1.1
+    },
+    "rough": 0.55,
+    "metal": 0.0,
+    "tex": 512
+   },
+   {
+    "slot": "boots",
+    "asset": "clothes/rehmanpolanski_viking_boots",
+    "recolor": {
+     "tint": [
+      40,
+      38,
+      36
+     ],
+     "gain": 1.0
+    },
+    "rough": 0.6,
+    "metal": 0.0,
+    "tex": 1024
    }
   ],
   "skin": {
@@ -150,6 +181,21 @@
     "rough": 0.4,
     "metal": 0.2,
     "tex": 512
+   },
+   {
+    "slot": "boots",
+    "asset": "clothes/toigo_ankle_boots_male",
+    "recolor": {
+     "tint": [
+      235,
+      238,
+      245
+     ],
+     "gain": 1.3
+    },
+    "rough": 0.45,
+    "metal": 0.0,
+    "tex": 512
    }
   ],
   "costumeHead": true
@@ -177,6 +223,16 @@
     "glow": 1.2
    },
    {
+    "slot": "pants",
+    "asset": "clothes/rehmanpolanski_viking_pants",
+    "rough": 0.9,
+    "metal": 0.0,
+    "tex": 1024,
+    "no_map": true,
+    "color": "#e6dfd0",
+    "inflate": 0.05
+   },
+   {
     "slot": "gloves",
     "asset": "clothes/culturalibre_hero-heroine_gloves_3",
     "recolor": {
@@ -192,16 +248,17 @@
    },
    {
     "slot": "boots",
-    "asset": "clothes/culturalibre_hero_boots_2",
+    "asset": "clothes/toigo_mj_cloth_shoes",
     "recolor": {
      "tint": [
-      35,
-      28,
-      55
+      40,
+      32,
+      60
      ],
-     "gain": 1.2
+     "gain": 1.1
     },
-    "rough": 0.45,
+    "rough": 0.8,
+    "metal": 0.0,
     "tex": 512
    },
    {
@@ -421,6 +478,22 @@
     },
     "rough": 0.45,
     "tex": 512
+   },
+   {
+    "slot": "boots",
+    "asset": "clothes/culturalibre_heroine_boots_1",
+    "recolor": {
+     "tint": [
+      34,
+      30,
+      36
+     ],
+     "gain": 1.1
+    },
+    "rough": 0.6,
+    "metal": 0.0,
+    "tex": 512,
+    "inflate": 0.07
    }
   ],
   "costumeHead": true
@@ -446,6 +519,21 @@
      "bevel": 0.018
     },
     "glow": 1.2
+   },
+   {
+    "slot": "pants",
+    "asset": "clothes/rehmanpolanski_viking_pants",
+    "recolor": {
+     "tint": [
+      70,
+      48,
+      40
+     ],
+     "gain": 1.1
+    },
+    "rough": 0.7,
+    "metal": 0.0,
+    "tex": 1024
    },
    {
     "slot": "armor",
@@ -481,6 +569,36 @@
     "metal": 0.2,
     "tex": 512,
     "hides_body": false
+   },
+   {
+    "slot": "boots",
+    "asset": "clothes/rehmanpolanski_viking_boots",
+    "recolor": {
+     "tint": [
+      60,
+      44,
+      36
+     ],
+     "gain": 1.0
+    },
+    "rough": 0.65,
+    "metal": 0.0,
+    "tex": 1024
+   },
+   {
+    "slot": "gloves",
+    "asset": "clothes/culturalibre_hero-heroine_gloves_5",
+    "recolor": {
+     "tint": [
+      96,
+      70,
+      54
+     ],
+     "gain": 1.1
+    },
+    "rough": 0.65,
+    "metal": 0.0,
+    "tex": 512
    }
   ],
   "costumeHead": true
