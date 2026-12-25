@@ -723,6 +723,49 @@ if os.path.isdir(ACC):
                            ('win', 'aerion', 'D9 - victory 1.c3d', 0.8, 4.0), ('win', 'graven', 'D12 - ready to taunt two to ready.c3d', 1.4, 4.2),
                            ('win', 'flux', 'D11 - ready to taunt one to ready.c3d', 1.4, 4.6)]:
         add(nm + '@' + h, detrend(mocap_poses('accad', f'{ACC}{S_}{f}@{a:.3f}-{b:.3f}'), travel=0.4), src_=f'ACCAD {f[:-4]} {a:.1f}-{b:.1f}s')
+    # ---- hit reactions from real evasions: a dodge is the body's own snap away from a blow. Time-warped: neutral ->
+    # extreme in a few frames (the engine holds the early frames through hit-stop), then a slower recovery.
+    def react(path, sign, peak_at, t_from, t_to, snap=3, hold=2, rec=18, src=''):
+        lab, rate, P = c3d_read.read(ACC + path); J, R = c3d_src.solve(lab, P)
+        fw = R['hips'][:, :, 0]
+        m = np.einsum('fi,fi->f', J['head'] - J['hips'], fw) if sign == 'back' else -(J['head'][:, 1] - J['hips'][:, 1])
+        n = len(P); a = int(t_from * rate); b = int(t_to * rate)
+        tp = (a + int(np.argmin(m[a:b]) if sign == 'back' else np.argmax(m[a:b]))) / rate  # moment of the deepest snap
+        t0 = max(0.0, tp - peak_at); t1 = min((n - 1) / rate, tp + 0.75)
+        u0 = (tp - t0) * 30; u1 = (t1 - tp) * 30
+        ts = [u0 * (i / snap) ** 0.6 for i in range(snap + 1)] + [u0] * hold + [u0 + u1 * (1 - (1 - j / rec) ** 1.6) for j in range(1, rec + 1)]
+        fr = detrend(mocap_at('accad', f'{ACC}{path}@{t0:.3f}-{t1:.3f}', ts), travel=0.35)
+        return fr, f'ACCAD {os.path.basename(path)[:-4]} {t0:.2f}-{t1:.2f}s (time-warped)'
+    fr, sr = react(W_ + 'E19 - dodge left.c3d', 'back', 0.45, 0.3, 1.3); add('hitH', fr, src_=sr)
+    fr, sr = react(W_ + 'E20 - dodge right.c3d', 'back', 0.45, 0.5, 1.5)
+    for h in ('volt', 'graven', 'flailo'): add('hitH@' + h, fr, src_=sr)   # the other way round: no two react the same
+    fr, sr = react(W_ + 'E22 - duck right.c3d', 'down', 0.40, 0.4, 1.3, snap=4, hold=3); add('hitC', fr, src_=sr)
+    fr, sr = react(W_ + 'E21 - duck left.c3d', 'down', 0.45, 0.8, 1.6, snap=4, hold=3)
+    for h in ('warden', 'kitsune', 'aerion'): add('hitC@' + h, fr, src_=sr)
+
+    # ---- fighting stances: real footwork loops, cut where the start and end poses match best
+    def loop_cut(lib, spec_path, a, b, lo=1.0, hi=2.2):
+        S_ = rep_src(lib); t, o = S_.frames(spec_path + f'@{a:.3f}-{b:.3f}', fps=30)
+        keys = [k for k in ('wrR', 'wrL', 'elR', 'elL', 'anR', 'anL', 'knR', 'knL', 'head') if k in o]
+        V = np.concatenate([o[k] - o['hips'] for k in keys], 1) / S_.leg; V = np.concatenate([V, o['hips'][:, 1:2] / S_.leg * 2], 1)
+        best = None; up_ref = float(np.percentile(o['head'][:, 1] - o['hips'][:, 1], 80) / S_.leg)
+        for i in range(len(t)):
+            for j in range(i + int(lo * 30), min(len(t), i + int(hi * 30))):
+                d = np.linalg.norm(V[i] - V[j]) + 0.02 * np.linalg.norm(V[i + 1] - V[i] - (V[j] - V[j - 1])) * 30
+                d += 3.0 * max(0.0, up_ref - float(np.min(o['head'][i:j + 1, 1] - o['hips'][i:j + 1, 1]) / S_.leg))  # stay upright: no ducks/slips
+                if best is None or d < best[0]: best = (d, i, j)
+        _, i, j = best; return a + i / 30, a + j / 30
+    from rep import src as rep_src
+    for nm, lib, path, a, b in [('idle@volt', 'cmu', CMU + '014/14_01.bvh', 8.8, 11.2),
+                                 ('idle@kitsune', 'accad', ACC + W_ + 'E8 - bounce.c3d', 0.5, 4.5),
+                                 ('idle@flux', 'accad', ACC + S_ + 'D16 - switch stance and bounce.c3d', 3.0, 4.9)]:
+        if lib == 'cmu' and not os.path.isdir(CMU): continue
+        t0, t1 = loop_cut(lib, path, a, b)
+        fr = mocap_poses(lib, f'{path}@{t0:.3f}-{t1:.3f}')
+        n = len(fr); h0 = fr[0].hip.copy(); h1 = fr[-1].hip.copy()
+        for i, p in enumerate(fr):  # close the loop: remove the net drift exactly, and centre over the stance
+            d = (h1 - h0) * (i / max(1, n - 1)); d[1] = 0; rehip(p, p.hip - d)
+        add(nm, fr, loop=True, src_=f'{lib.upper()} {os.path.basename(path)[:-4]} {t0:.2f}-{t1:.2f}s (loop)')
 else:
     print('ACCAD data not found at', ACC, '- skipping the ACCAD styles')
 

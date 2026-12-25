@@ -707,7 +707,7 @@ function applyHit(a,o,m,x,y){
   const dir=o.x<a.x?-1:1,kb=m.kb||[3,0];
   if(m.launch||m.knock||kb[1]<-6||o.hp<=0||!o.grounded){o.st='air';o.grounded=false;o.vx=dir*Math.max(2,kb[0]*.55);o.vy=Math.min(kb[1],m.launch?-15:-7);o.knock=true}
   else{o.st='hit';o.t=0;o.stun=m.stun||16;o.vx=dir*kb[0]*.8}
-  o.move=null;o.hitPose=Math.random()<.5?'hit':'hit2';
+  o.move=null;{const hy=m.box?m.box[1]:180;o.hitPose=(hy<150||m.k==='low'||m.k==='sweep')?'hit2':hy>=210?'hit':(Math.random()<.5?'hit':'hit2')} // body blows fold, head shots snap back
   const big=dmg>=70||m.fx==='boom';const col=a.def.c.glow;
   burst(x,y,m.fx==='kick'||m.fx==='punch'?(big?'#ffd28a':'#fff2b0'):col,big);
   if(m.fx==='slash'||a.id==='kitsune')fx({k:'slash',x,y,a:rnd(-1,1),r:70,col:'#ffb347',life:12});
@@ -1052,7 +1052,7 @@ function step(){
   if(G.announce){G.announce.t++;if(G.announce.t>G.announce.life)G.announce=null}
   if(G.shake>0)G.shake*=.86;if(G.shake<.3)G.shake=0;if(G.flash>0)G.flash=Math.max(0,G.flash-.04);
   // camera
-  const S=G.sup;let tx=(a.x+b.x)/2,tz=clamp(W/(Math.abs(a.x-b.x)+380),1.05,1.62),ty=0;
+  const S=G.sup;let tx=(a.x+b.x)/2,tz=clamp(W/(Math.abs(a.x-b.x)+330),1.05,1.85),ty=0;
   const hi=Math.min(a.y,b.y);if(hi<GROUND-260)ty=(hi-(GROUND-260))*.7;
   if(S){const f=S.ph==='pose'?S.A:S.ph==='cine'?S.D:null;if(f){tx=S.ph==='pose'?S.A.x:(S.A.x+S.D.x)/2;tz=S.ph==='pose'?1.7:1.4;if(S.A.id==='aerion'&&S.ph==='cine')ty=Math.min(a.y,b.y)-GROUND+140}}
   if(G.over&&G.koT<60){const l=a.hp<=0?a:b;tx=l.x;tz=1.5}

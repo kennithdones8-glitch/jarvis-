@@ -186,61 +186,61 @@
 },
 "hitH": {
 "off": 627,
-"n": 14,
+"n": 24,
 "loop": false,
-"src": "UAL1 Hit_Head"
+"src": "ACCAD E19 - dodge left 0.35-1.55s (time-warped)"
 },
 "hitC": {
-"off": 641,
-"n": 11,
+"off": 651,
+"n": 26,
 "loop": false,
-"src": "UAL1 Hit_Chest"
+"src": "ACCAD E22 - duck right 0.30-1.45s (time-warped)"
 },
 "knock": {
-"off": 652,
+"off": 677,
 "n": 30,
 "loop": false,
 "src": "CMU 90_18 0.62-1.80s (time-warped)",
 "land": 8
 },
 "ko": {
-"off": 682,
+"off": 707,
 "n": 67,
 "loop": false,
 "src": "CMU 90_18 0.40-2.60s"
 },
 "getup": {
-"off": 749,
+"off": 774,
 "n": 47,
 "loop": false,
 "src": "CMU 140_08 2.15-5.60s (x2.2)"
 },
 "dashF": {
-"off": 796,
+"off": 821,
 "n": 13,
 "loop": false,
 "src": "UAL1 Sprint_Loop (legs) + guard"
 },
 "dashB": {
-"off": 809,
+"off": 834,
 "n": 17,
 "loop": false,
 "src": "hand-keyed"
 },
 "win": {
-"off": 826,
+"off": 851,
 "n": 25,
 "loop": false,
 "src": "hand-keyed on UAL1 Idle_Loop"
 },
 "winLoop": {
-"off": 851,
+"off": 876,
 "n": 76,
 "loop": true,
 "src": "UAL2 Idle_FoldArms_Loop"
 },
 "overhand": {
-"off": 927,
+"off": 952,
 "n": 34,
 "loop": false,
 "src": "CMU 13_17.bvh 4.90-6.00s",
@@ -249,7 +249,7 @@
 "e": 33
 },
 "rearUp": {
-"off": 961,
+"off": 986,
 "n": 31,
 "loop": false,
 "src": "CMU 14_01.bvh 29.00-30.00s",
@@ -258,7 +258,7 @@
 "e": 30
 },
 "round": {
-"off": 992,
+"off": 1017,
 "n": 43,
 "loop": false,
 "src": "CMU 135_07.bvh 5.90-7.30s",
@@ -267,7 +267,7 @@
 "e": 42
 },
 "spin": {
-"off": 1035,
+"off": 1060,
 "n": 52,
 "loop": false,
 "src": "CMU 90_06.bvh 2.90-4.60s",
@@ -276,7 +276,7 @@
 "e": 51
 },
 "knee": {
-"off": 1087,
+"off": 1112,
 "n": 40,
 "loop": false,
 "src": "CMU 75_16.bvh 1.50-2.80s",
@@ -285,7 +285,7 @@
 "e": 39
 },
 "takedown": {
-"off": 1127,
+"off": 1152,
 "n": 47,
 "loop": false,
 "src": "hand-keyed",
@@ -295,13 +295,13 @@
 "lin": 1
 },
 "slam": {
-"off": 1174,
+"off": 1199,
 "n": 41,
 "loop": false,
 "src": "hand-keyed"
 },
 "jab@kitsune": {
-"off": 1215,
+"off": 1240,
 "n": 31,
 "loop": false,
 "src": "CMU 135_09.bvh 8.60-9.60s",
@@ -311,7 +311,7 @@
 "limb": "hL"
 },
 "round@kitsune": {
-"off": 1246,
+"off": 1271,
 "n": 40,
 "loop": false,
 "src": "CMU 135_11.bvh 12.60-13.90s",
@@ -320,7 +320,7 @@
 "e": 39
 },
 "jab@warden": {
-"off": 1286,
+"off": 1311,
 "n": 32,
 "loop": false,
 "src": "CMU 14_03.bvh 26.75-27.80s",
@@ -330,7 +330,7 @@
 "limb": "hL"
 },
 "kick@graven": {
-"off": 1318,
+"off": 1343,
 "n": 40,
 "loop": false,
 "src": "CMU 135_04.bvh 6.20-7.50s",
@@ -339,7 +339,7 @@
 "e": 39
 },
 "kick@aerion": {
-"off": 1358,
+"off": 1383,
 "n": 49,
 "loop": false,
 "src": "CMU 90_05.bvh 1.70-3.30s",
@@ -348,7 +348,7 @@
 "e": 48
 },
 "jab@graven": {
-"off": 1407,
+"off": 1432,
 "n": 32,
 "loop": false,
 "src": "CMU 14_03.bvh 26.75-27.80s",
@@ -358,7 +358,7 @@
 "limb": "hL"
 },
 "cross@graven": {
-"off": 1439,
+"off": 1464,
 "n": 46,
 "loop": false,
 "src": "CMU 15_13.bvh 52.50-54.00s",
@@ -368,7 +368,7 @@
 "limb": "hR"
 },
 "cross@flux": {
-"off": 1485,
+"off": 1510,
 "n": 32,
 "loop": false,
 "src": "CMU 80_10.bvh 2.05-3.10s",
@@ -378,19 +378,19 @@
 "limb": "hR"
 },
 "getup@kitsune": {
-"off": 1517,
+"off": 1542,
 "n": 47,
 "loop": false,
 "src": "CMU 139_18 2.50-4.60s"
 },
 "getup@aerion": {
-"off": 1564,
+"off": 1589,
 "n": 47,
 "loop": false,
 "src": "CMU 139_18 2.50-4.60s"
 },
 "hook@kitsune": {
-"off": 1611,
+"off": 1636,
 "n": 28,
 "loop": false,
 "src": "ACCAD E11 - backfist left.c3d 0.86-1.76s",
@@ -400,7 +400,7 @@
 "limb": "hL"
 },
 "spin@kitsune": {
-"off": 1639,
+"off": 1664,
 "n": 50,
 "loop": false,
 "src": "ACCAD G4 -spinning back kick.c3d 0.39-2.04s",
@@ -409,7 +409,7 @@
 "e": 49
 },
 "up@graven": {
-"off": 1689,
+"off": 1714,
 "n": 47,
 "loop": false,
 "src": "ACCAD G6 -  axe kick.c3d 0.91-2.46s",
@@ -418,7 +418,7 @@
 "e": 46
 },
 "spin@graven": {
-"off": 1736,
+"off": 1761,
 "n": 50,
 "loop": false,
 "src": "ACCAD G20 -  reverse spin cresent right.c3d 0.06-1.71s",
@@ -427,7 +427,7 @@
 "e": 49
 },
 "hook@graven": {
-"off": 1786,
+"off": 1811,
 "n": 31,
 "loop": false,
 "src": "ACCAD E9 - body hook left.c3d 0.72-1.72s",
@@ -437,7 +437,7 @@
 "limb": "hL"
 },
 "kick@flailo": {
-"off": 1817,
+"off": 1842,
 "n": 44,
 "loop": false,
 "src": "ACCAD G13-  cresent right.c3d 0.22-1.67s",
@@ -446,7 +446,7 @@
 "e": 43
 },
 "spin@flux": {
-"off": 1861,
+"off": 1886,
 "n": 46,
 "loop": false,
 "src": "ACCAD G7 -  capoera.c3d 0.01-1.51s",
@@ -455,7 +455,7 @@
 "e": 45
 },
 "round@flux": {
-"off": 1907,
+"off": 1932,
 "n": 49,
 "loop": false,
 "src": "ACCAD G16-  double kick.c3d 0.58-2.18s",
@@ -464,7 +464,7 @@
 "e": 48
 },
 "kick@volt": {
-"off": 1956,
+"off": 1981,
 "n": 38,
 "loop": false,
 "src": "ACCAD G18-  push kick right.c3d 0.10-1.35s",
@@ -473,7 +473,7 @@
 "e": 37
 },
 "round@warden": {
-"off": 1994,
+"off": 2019,
 "n": 44,
 "loop": false,
 "src": "ACCAD G9-  roundhouse right t2.c3d 0.23-1.68s",
@@ -482,46 +482,100 @@
 "e": 43
 },
 "block@kitsune": {
-"off": 2038,
+"off": 2063,
 "n": 2,
 "loop": false,
 "src": "ACCAD E17 block middle high"
 },
 "cblock@kitsune": {
-"off": 2040,
+"off": 2065,
 "n": 2,
 "loop": false,
 "src": "ACCAD E18 block middle low"
 },
 "win@kitsune": {
-"off": 2042,
+"off": 2067,
 "n": 61,
 "loop": false,
 "src": "ACCAD D8 - bow to ready 0.0-2.0s"
 },
 "win@volt": {
-"off": 2103,
+"off": 2128,
 "n": 106,
 "loop": false,
 "src": "ACCAD D10 - victory 2 1.0-4.5s"
 },
 "win@aerion": {
-"off": 2209,
+"off": 2234,
 "n": 97,
 "loop": false,
 "src": "ACCAD D9 - victory 1 0.8-4.0s"
 },
 "win@graven": {
-"off": 2306,
+"off": 2331,
 "n": 85,
 "loop": false,
 "src": "ACCAD D12 - ready to taunt two to ready 1.4-4.2s"
 },
 "win@flux": {
-"off": 2391,
+"off": 2416,
 "n": 97,
 "loop": false,
 "src": "ACCAD D11 - ready to taunt one to ready 1.4-4.6s"
+},
+"hitH@volt": {
+"off": 2513,
+"n": 24,
+"loop": false,
+"src": "ACCAD E20 - dodge right 0.88-2.08s (time-warped)"
+},
+"hitH@graven": {
+"off": 2537,
+"n": 24,
+"loop": false,
+"src": "ACCAD E20 - dodge right 0.88-2.08s (time-warped)"
+},
+"hitH@flailo": {
+"off": 2561,
+"n": 24,
+"loop": false,
+"src": "ACCAD E20 - dodge right 0.88-2.08s (time-warped)"
+},
+"hitC@warden": {
+"off": 2585,
+"n": 26,
+"loop": false,
+"src": "ACCAD E21 - duck left 0.75-1.95s (time-warped)"
+},
+"hitC@kitsune": {
+"off": 2611,
+"n": 26,
+"loop": false,
+"src": "ACCAD E21 - duck left 0.75-1.95s (time-warped)"
+},
+"hitC@aerion": {
+"off": 2637,
+"n": 26,
+"loop": false,
+"src": "ACCAD E21 - duck left 0.75-1.95s (time-warped)"
+},
+"idle@volt": {
+"off": 2663,
+"n": 31,
+"loop": true,
+"src": "CMU 14_01 9.40-10.40s (loop)"
+},
+"idle@kitsune": {
+"off": 2694,
+"n": 48,
+"loop": true,
+"src": "ACCAD E8 - bounce 2.63-4.20s (loop)"
+},
+"idle@flux": {
+"off": 2742,
+"n": 31,
+"loop": true,
+"src": "ACCAD D16 - switch stance and bounce 3.50-4.50s (loop)"
 }
 }
 }

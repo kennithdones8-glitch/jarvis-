@@ -1,6 +1,6 @@
 # Animation clips: sources and licences
 
-`clips.bin` and `clips.json` hold 64 baked clips (30 fps, int16, 42 channels per frame) for the 3D heroes.
+`clips.bin` and `clips.json` hold 73 baked clips (30 fps, int16, 42 channels per frame) for the 3D heroes.
 They were made offline by `tools/build_clips.py` from these sources:
 
 | Source | Author | Licence | Clips used |
@@ -15,6 +15,8 @@ Hand-keyed for Paragon Clash (original, built on the mocap guard pose): fight id
 crouch block, lead hook, lead kick, sweep, lead uppercut, flying kick, two-hand blast, back dash, win fist-pump.
 Composites: fight walk (Walk_Loop legs + guard), forward dash (Sprint_Loop legs + guard), crouching jab and
 air punch (Punch_Jab upper body on the crouch / NinjaJump tuck).
+
+Quaternius clips still in use: Idle_FoldArms_Loop, Idle_Loop, NinjaJump_Idle_Loop, NinjaJump_Land, NinjaJump_Start, OverhandThrow, Punch_Enter, Punch_Jab, Sprint_Loop, Walk_Loop (the hits, knockdown, get-up and KO now come from motion capture below).
 
 Only joint rotations/directions were taken; no meshes or textures from these packs are shipped.
 
@@ -50,6 +52,7 @@ CMU-derived clips in clips.bin (clip: take and time range):
 - `cross@flux`: 80_10.bvh 2.05-3.10s
 - `getup@kitsune`: 139_18 2.50-4.60s
 - `getup@aerion`: 139_18 2.50-4.60s
+- `idle@volt`: 14_01 9.40-10.40s (loop)
 
 ## ACCAD Open Motion Project (tools/anim/c3d_read.py, c3d_src.py)
 "Open Motion Project by ACCAD/The Ohio State University is licensed under a Creative Commons Attribution 3.0
@@ -59,6 +62,8 @@ to joint centres and segment frames by tools/anim/c3d_src.py and retargeted; no 
 derived joint channels below. Changes made: joint-centre estimation from markers, time cropping, facing and floor
 normalisation, retargeting to the game skeleton.
 
+- `hitH`: E19 - dodge left 0.35-1.55s (time-warped)
+- `hitC`: E22 - duck right 0.30-1.45s (time-warped)
 - `hook@kitsune`: E11 - backfist left.c3d 0.86-1.76s
 - `spin@kitsune`: G4 -spinning back kick.c3d 0.39-2.04s
 - `up@graven`: G6 -  axe kick.c3d 0.91-2.46s
@@ -76,4 +81,12 @@ normalisation, retargeting to the game skeleton.
 - `win@aerion`: D9 - victory 1 0.8-4.0s
 - `win@graven`: D12 - ready to taunt two to ready 1.4-4.2s
 - `win@flux`: D11 - ready to taunt one to ready 1.4-4.6s
+- `hitH@volt`: E20 - dodge right 0.88-2.08s (time-warped)
+- `hitH@graven`: E20 - dodge right 0.88-2.08s (time-warped)
+- `hitH@flailo`: E20 - dodge right 0.88-2.08s (time-warped)
+- `hitC@warden`: E21 - duck left 0.75-1.95s (time-warped)
+- `hitC@kitsune`: E21 - duck left 0.75-1.95s (time-warped)
+- `hitC@aerion`: E21 - duck left 0.75-1.95s (time-warped)
+- `idle@kitsune`: E8 - bounce 2.63-4.20s (loop)
+- `idle@flux`: D16 - switch stance and bounce 3.50-4.50s (loop)
 
