@@ -1164,6 +1164,10 @@ const STAGE_PIPE = [
   Object.assign({ id: 'forge', fill: 0.42, rimStrength: 4.0, kicker: 1.2, rimColors: ['#ff8a3c', '#6aa8ff'], grade: GRADES.forge, contact: { color: '#04060c', opacity: 0.66 } }, stages[1].userData.arena),
   Object.assign({ id: 'neon', fill: 0.5, rimStrength: 4.4, kicker: 1.1, grade: GRADES.neon, contact: { color: '#06040a', opacity: 0.7 } }, stages[2].userData.arena),
 ];
+// [light2] fighters are lit apart from the arena (key fill + coloured back rims + costume kicker), so they read
+// against dark sets the way fighting-game characters do
+for (const sp of STAGE_PIPE) { sp.fill = (sp.fill ?? 0.55) * 2.2; sp.rimStrength = (sp.rimStrength ?? 3.5) * 1.8; sp.kicker = (sp.kicker ?? 1) * 1.25; }
+
 
 // props (the throwable fuel tank and the plasma coil)
 const props = {
