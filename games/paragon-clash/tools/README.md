@@ -17,7 +17,7 @@ Builds the 3D hero outfits served from `src/jarvis/server/static/heroes/`, fully
 1. Download the CC0 MakeHuman asset packs (static.makehumancommunity.org/assets/assetpacks) and
    extract them into one folder (e.g. `dl/mhx`). Only CC0 assets are referenced; `CREDITS.md` in the
    output lists every asset with its author and licence, so a non-CC0 asset is easy to spot.
-2. Create a Python venv with `bpy`, `numpy` and `pillow` (`pip install bpy numpy pillow`).
+2. Create a Python venv with `bpy`, `numpy` and `pillow` (`pip install bpy==5.3.1 numpy pillow`; tested with Blender 5.3.1).
 3. `python build_heroes.py <folder with base.obj, default.mhskel, default_weights.mhw> <assets folder> <output folder> [hero ids]`
 4. `python rig/outfit_weights.py <folder with bodies.json/bin> <output folder>` adds the 38-bone skin weights.
 5. `python build_detail.py <ambientCG 1K-JPG folders> <output folder>/tex` writes the costume detail maps.
