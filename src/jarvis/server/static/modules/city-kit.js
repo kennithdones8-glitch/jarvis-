@@ -678,7 +678,7 @@ export function createCity(ctx, mode = 'night') {
           vec2 cs = style < .5 ? vec2(mix(40., 56., h11(sd*3.)), mix(70., 90., h11(sd*5.))) : style < 1.5 ? vec2(mix(90., 130., h11(sd*3.)), mix(66., 80., h11(sd*5.))) : vec2(34., 48.);
           vec2 q = uv / cs; vec2 cell = floor(q); vec2 f = fract(q); vec2 fw = fwidth(q);
           float ins = style < 1.5 ? smoothstep(.16, .16 + fw.x * 1.5, f.x) * smoothstep(.84, .84 - fw.x * 1.5, f.x) * smoothstep(.28, .28 + fw.y * 1.5, f.y) * smoothstep(.86, .86 - fw.y * 1.5, f.y)
-                                  : smoothstep(.06, .1, f.x) * smoothstep(.94, .9, f.x) * smoothstep(.2, .3, f.y) * smoothstep(.9, .8, f.y);
+                                  : smoothstep(.06, .1, f.x) * (1.0 - smoothstep(.9, .94, f.x)) * smoothstep(.2, .3, f.y) * (1.0 - smoothstep(.8, .9, f.y));
           float far = clamp(max(fw.x, fw.y) * 2.5 - .3, 0., 1.);
           // vertical bands of glass / concrete give the façades structure even far away
           float band = step(.5, fract(uv.x / (cs.x * mix(3., 6., h11(sd * 13.)))));
@@ -693,10 +693,10 @@ export function createCity(ctx, mode = 'night') {
           if (hue > .985) inten *= .6 + .4 * sin(uTime * (6. + 10. * r) + r * 50.);
           float e = mix(ins * lit * inten, litR * .45 * .55, far);
           c += wc * e * mix(.06, .5, uNight);
-          c *= 1. - .3 * smoothstep(.0, .06, f.y) * smoothstep(.2, .1, f.y) * (1. - far);
+          c *= 1. - .3 * smoothstep(.0, .06, f.y) * (1.0 - smoothstep(.1, .2, f.y)) * (1. - far);
           // aircraft warning light / crown strip on tall ones
           float tall = step(1200., vInfo.w);
-          c += uNight * tall * vec3(1., .2, .15) * 3. * smoothstep(14., 0., length(vec2(vW.y - vInfo.w + 20., 0.))) * step(.5, fract(uTime * .5 + sd));
+          c += uNight * tall * vec3(1., .2, .15) * 3. * (1.0 - smoothstep(0., 14., length(vec2(vW.y - vInfo.w + 20., 0.)))) * step(.5, fract(uTime * .5 + sd));
         }
         gl_FragColor = vec4(c, 1.);
         #include <fog_fragment>
@@ -1010,8 +1010,8 @@ export function makeRain(ctx, parent, opts = {}) {
       void main(){ vT = aT; vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = (aT < 0. || mv.z > -300.) ? 0. : aS * (.6 + aT) * 1400. / -mv.z; }`,
     fragmentShader: `uniform vec3 uCol; varying float vT;
       void main(){ vec2 p = gl_PointCoord * 2. - 1.;
-        float ring = smoothstep(.16, 0., abs(length(vec2(p.x, (p.y - .55) * 3.2)) - vT * .85));
-        float spray = smoothstep(.22, 0., abs(abs(p.x) - .25 - vT * .25)) * smoothstep(.65, .2 - vT * .5, p.y) * step(-.2 + vT * .4, p.y) * .7;
+        float ring = (1.0 - smoothstep(0., .16, abs(length(vec2(p.x, (p.y - .55) * 3.2)) - vT * .85)));
+        float spray = (1.0 - smoothstep(0., .22, abs(abs(p.x) - .25 - vT * .25))) * (1.0 - smoothstep(.2 - vT * .5, .65, p.y)) * step(-.2 + vT * .4, p.y) * .7;
         float a = max(ring, spray) * (1. - vT) * .5; if (a < .01) discard;
         gl_FragColor = vec4(uCol * a, 1.); }`,
   });

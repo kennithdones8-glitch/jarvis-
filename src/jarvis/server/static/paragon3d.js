@@ -1321,6 +1321,12 @@ function safeRender() {
   if (!window.PC3D.ok || pipe.isLost()) return;
   try { render(); renderErrors = 0; } catch (e) { console.error(e); if (++renderErrors >= 3) fallback2D('render error'); }
 }
+// [smooth] compile every material up front (hit sparks, flashes, trails, all arenas) so the first strike of a
+// fight does not stall on a shader compile; Windows/ANGLE compiles can freeze a frame for a noticeable moment
+try {
+  const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  R.compile(scene, cam); for (const o of hidden) o.visible = false;
+} catch (e) { console.warn('prewarm skipped', e); }
 window.PC3D = { ok: true, render: safeRender, portrait, setQuality: pipe.setQuality, getQuality: pipe.getQuality, stats: pipe.stats, vfx: true, shake: [0, 0], vfxStats: vfx.stats, _heroes: heroes };
 Object.defineProperty(window.PC3D, '_dbg', { value: { T, R, scene, cam, pipe, STAGE_PIPE, stages, heroes }, enumerable: false });
 document.getElementById('wrap').classList.add('gl');

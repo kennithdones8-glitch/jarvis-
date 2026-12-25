@@ -77,7 +77,7 @@ export function createVFX(ctx) {
       } else if (vKind < 2.5) {                                   // smoke
         float r = length(p);
         float n = vnoise(p * 2.1 + vSeed * 37.0) * 0.6 + vnoise(p * 4.3 - vSeed * 19.0) * 0.4;
-        a = smoothstep(1.0, 0.15, r + (n - 0.5) * 0.8) * (0.75 + 0.25 * n);
+        a = (1.0 - smoothstep(0.15, 1.0, r + (n - 0.5) * 0.8)) * (0.75 + 0.25 * n);
         c *= 0.8 + 0.4 * (p.y * 0.5 + 0.5);
       } else if (vKind < 3.5) {                                   // debris chunk
         float d = max(abs(p.x) * 0.95 + abs(p.y) * 0.45, abs(p.y) * 1.05 + abs(p.x) * 0.25 + (vSeed - 0.5) * 0.3 * p.x);
@@ -246,7 +246,7 @@ export function createVFX(ctx) {
     uniform vec3 uCol; uniform float uA, uTime; varying vec2 vUv;
     ${NOISE}
     void main(){
-      float across = 1.0 - abs(vUv.y);
+      float across = clamp(1.0 - abs(vUv.y), 0.0, 1.0); // [nan-guard] pow() of a negative is NaN on real GPUs
       float fade = pow(clamp(1.0 - vUv.x, 0.0, 1.0), 1.4);
       float core = pow(across, 6.0);
       float n = 0.75 + 0.25 * vnoise(vec2(vUv.x * 9.0 - uTime * 0.4, vUv.y * 2.0));
@@ -351,7 +351,7 @@ export function createVFX(ctx) {
       float n = vnoise(vec2(x * uLen * 0.012 - uTime * 0.55, vUv.y * 4.0)) * 0.6 + vnoise(vec2(x * uLen * 0.03 - uTime * 1.3, vUv.y * 9.0)) * 0.4;
       float core = exp(-y * y * 40.0);
       float glow = exp(-y * y * 4.0) * (0.45 + 0.55 * n);
-      float fade = smoothstep(0.0, 0.03, x) * smoothstep(1.0, 0.96, x);
+      float fade = smoothstep(0.0, 0.03, x) * (1.0 - smoothstep(0.96, 1.0, x));
       vec3 c = uCol * glow * 1.1 + mix(uCol, vec3(1.0), 0.6) * core * 1.25;
       float a = (glow * 0.7 + core) * fade * uA;
       if (a < 0.004) discard;
@@ -371,9 +371,9 @@ export function createVFX(ctx) {
       vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0 || r < 0.32) discard;
       float ang = atan(p.y, p.x);
       float sw = vnoise(vec2(ang * 3.0 + uTime * 0.12 + r * 6.0, r * 5.0 - uTime * 0.05)) ;
-      float band = smoothstep(0.32, 0.45, r) * smoothstep(1.0, 0.55, r);
+      float band = smoothstep(0.32, 0.45, r) * (1.0 - smoothstep(0.55, 1.0, r));
       float a = band * (0.35 + 0.65 * sw) * uA;
-      vec3 c = mix(uCol, vec3(1.0, 0.92, 1.0), smoothstep(0.55, 0.36, r) * 0.8) * (1.0 + 1.2 * smoothstep(0.6, 0.35, r));
+      vec3 c = mix(uCol, vec3(1.0, 0.92, 1.0), (1.0 - smoothstep(0.36, 0.55, r)) * 0.8) * (1.0 + 1.2 * (1.0 - smoothstep(0.35, 0.6, r)));
       gl_FragColor = vec4(c, a);
     }`;
   const disk = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,

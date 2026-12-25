@@ -49,12 +49,12 @@ export function build(ctx) {
           // storm: clouds pushed dark and blue, contrast up so the cloud bellies read
           float lc = smoothstep(.12, .85, l); vec3 c = mix(vec3(.022, .03, .05), vec3(.40, .48, .64), lc * lc) * (.6 + .9 * smoothstep(.5, 1., l));
           // the last of the sunset low on the horizon, under the cloud deck
-          float hz = smoothstep(.2, .0, vUv.y);
+          float hz = (1.0 - smoothstep(.0, .2, vUv.y));
           c += vec3(.6, .3, .1) * hz * hz * (.35 + .65 * smoothstep(.3, .9, l)) * .8;
           // lightning lights the cloud bellies from inside
           float fl = uFlash * exp(-pow((vUv.x - uFlashX) * 4., 2.)) * smoothstep(.05, .5, vUv.y);
           c += vec3(.6, .68, .95) * fl * (.5 + 2.2 * l * l);
-          float edge = smoothstep(0., .1, vUv.x) * smoothstep(1., .9, vUv.x), low = smoothstep(.0, .06, vUv.y);
+          float edge = smoothstep(0., .1, vUv.x) * (1.0 - smoothstep(.9, 1., vUv.x)), low = smoothstep(.0, .06, vUv.y);
           c = mix(uFog, c, edge * low);
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>

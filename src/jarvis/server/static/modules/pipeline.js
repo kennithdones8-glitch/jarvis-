@@ -134,11 +134,14 @@ varying vec2 vUv;
 float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
 vec3 viewPos(vec2 uv) { float z = viewZ(texture2D(tDepth, uv).r); return vec3((uv * 2. - 1.) * uTanFov * z, -z); }
 const float GA = 2.39996323;
+// [nan-guard] an over-bright hit flash can overflow the 16-bit colour buffer to Inf on real GPUs; bloom then
+// smears Inf/NaN across the whole frame and the screen goes black. Clean every pixel before bloom sees it.
+vec3 safeC(vec3 c) { c = max(c, vec3(0.)); return vec3(c.r == c.r ? min(c.r, 64.) : 0., c.g == c.g ? min(c.g, 64.) : 0., c.b == c.b ? min(c.b, 64.) : 0.); }
 void main() {
-  vec4 col = texture2D(tDiffuse, vUv);
+  vec4 col = texture2D(tDiffuse, vUv); col.rgb = safeC(col.rgb); col.a = col.a == col.a ? clamp(col.a, 0., 1.) : 1.;
   float d0 = texture2D(tDepth, vUv).r;
   if (d0 >= 0.99999) { gl_FragColor = col; return; } // sky
-  vec3 P = viewPos(vUv), N = normalize(cross(dFdx(P), dFdy(P)));
+  vec3 P = viewPos(vUv), Nc = cross(dFdx(P), dFdy(P)), N = dot(Nc, Nc) > 1e-12 ? normalize(Nc) : vec3(0., 0., 1.);
   float z = -P.z;
   #ifdef AO_SAMPLES
   { // scalable ambient occlusion: contact darkening in creases, under arms, where feet meet the floor
@@ -163,12 +166,13 @@ void main() {
         vec2 uv = vUv + vec2(cos(a), sin(a)) * t * coc * uDofPx * uTexel;
         float zs = viewZ(texture2D(tDepth, uv).r), cs = clamp((zs - uFocus * 1.2) / (uFocus * 1.8), 0., 1.) * uDof;
         float w = clamp(cs / coc * 1.5, 0., 1.); // nearer, sharper samples (the fighters) do not bleed into the blur
-        acc += texture2D(tDiffuse, uv).rgb * w; wsum += w;
+        acc += safeC(texture2D(tDiffuse, uv).rgb) * w; wsum += w;
       }
       col.rgb = acc / wsum;
     }
   }
   #endif
+  col.rgb = safeC(col.rgb);
   gl_FragColor = col;
 }`;
 
@@ -239,7 +243,7 @@ export function createPipeline(ctx) {
   const cineDefs = (ao, dof) => { const d = cinema.material.defines, k = (ao || 0) + ':' + (dof || 0);
     if (cinema.userData === k) return; cinema.userData = k;
     delete d.AO_SAMPLES; delete d.DOF_SAMPLES; if (ao) d.AO_SAMPLES = ao; if (dof) d.DOF_SAMPLES = dof;
-    cinema.enabled = !!(ao || dof); cinema.material.needsUpdate = true; };
+    cinema.enabled = true; /* [nan-guard] always on: it also cleans bad pixels before bloom */ cinema.material.needsUpdate = true; };
   const bloom = new T.UnrealBloomPass(new T.Vector2(256, 256), 0.4, 0.45, 1.15);
   composer.addPass(bloom);
   const out = new T.OutputPass();
@@ -301,8 +305,19 @@ export function createPipeline(ctx) {
 
   // ---------------------------------------------------------------- state
   let stage = null, grade = DEFAULT_GRADE, contactOn = true;
-  let quality = 'auto', tier = mobile ? 'medium' : 'high', prScale = 1, cssW = 0, cssH = 0;
-  try { const s = localStorage.getItem(QKEY); if (s && (s === 'auto' || PRESETS[s])) quality = s; } catch (e) { /* private mode */ }
+  // [smooth] auto mode starts where this machine can hold 60 fps: integrated / software GPUs start at medium,
+  // and the tier the governor settled on last visit wins over both guesses
+  const weakGpu = (() => { try { const gl = R.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).toLowerCase();
+    return /intel|uhd|iris|hd graphics|swiftshader|llvmpipe|software|mali|adreno|powervr|basic render/.test(name) && !/apple m\d/.test(name); } catch (e) { return false; } })();
+  // one stored value: the chosen quality, and after ':' the tier auto mode last settled on (e.g. 'auto:medium')
+  let saved = ''; try { saved = String(localStorage.getItem(QKEY) || ''); } catch (e) { /* private mode */ }
+  let autoTier = PRESETS[saved.split(':')[1]] ? saved.split(':')[1] : '';
+  const autoStart = () => autoTier || (mobile || weakGpu ? 'medium' : 'high');
+  const store = () => { try { localStorage.setItem(QKEY, quality + (autoTier ? ':' + autoTier : '')); } catch (e) { /* private mode */ } };
+  let quality = 'auto', tier = 'high', prScale = 1, cssW = 0, cssH = 0;
+  { const q = saved.split(':')[0]; if (q === 'auto' || PRESETS[q]) quality = q; }
+  tier = autoStart();
   const st = { frames: 0, lastT: 0, ema: 16.7, slow: 0, fast: 0, renderMs: 0, changes: 0 };
 
   function applyGrade(g) {
@@ -467,8 +482,8 @@ export function createPipeline(ctx) {
   function setQuality(name) {
     if (name !== 'auto' && !PRESETS[name]) return quality;
     quality = name;
-    try { localStorage.setItem(QKEY, name); } catch (e) { /* ignore */ }
-    tier = name === 'auto' ? (mobile ? 'medium' : 'high') : name; prScale = 1;
+    store();
+    tier = name === 'auto' ? autoStart() : name; prScale = 1;
     st.slow = st.fast = 0; st.ema = 16.7;
     applyQuality();
     updateButton();
@@ -482,19 +497,20 @@ export function createPipeline(ctx) {
     st.ema += (Math.min(dt, 100) - st.ema) * 0.05;
     if (quality !== 'auto') return;
     if (st.ema > 21) { st.slow++; st.fast = 0; } else if (st.ema < 14.5) { st.fast++; st.slow = 0; } else { st.slow = Math.max(0, st.slow - 1); st.fast = Math.max(0, st.fast - 1); }
-    if (st.slow > 90) {
+    if (st.slow > (st.changes ? 90 : 45)) { // the first step down comes quickly: a stutter in the opening seconds is what people notice
       st.slow = 0; st.changes++;
       // [crisp] shed effects (AO, depth of field, MSAA, shadow size) before resolution: a softer picture is the last resort
       if (tier !== 'low') { tier = TIERS[TIERS.indexOf(tier) - 1]; prScale = 1; }
       else if (prScale > 0.76 && effectivePR() > 1) prScale = Math.max(0.5, prScale - 0.15);
-      st.ema = 16.7; applyQuality(); updateButton();
+      st.ema = 16.7; applyQuality(); updateButton(); saveAuto();
     } else if (st.fast > 600) {
       st.fast = 0;
       const maxTier = mobile ? 'medium' : 'high';
       if (prScale < 1) { prScale = Math.min(1, prScale + 0.1); st.changes++; applyQuality(); }
-      else if (TIERS.indexOf(tier) < TIERS.indexOf(maxTier)) { tier = TIERS[TIERS.indexOf(tier) + 1]; prScale = 0.85; st.changes++; applyQuality(); updateButton(); }
+      else if (TIERS.indexOf(tier) < TIERS.indexOf(maxTier)) { tier = TIERS[TIERS.indexOf(tier) + 1]; prScale = 0.85; st.changes++; applyQuality(); updateButton(); saveAuto(); }
     }
   }
+  function saveAuto() { autoTier = tier; store(); }
 
   function render() {
     if (lost) return;
