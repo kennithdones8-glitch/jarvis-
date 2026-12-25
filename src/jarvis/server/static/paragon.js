@@ -162,6 +162,11 @@ document.querySelectorAll('#touch button').forEach(b=>{
   const off=e=>{e.preventDefault();touchState[k]=0;b.classList.remove('on')};
   b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',off);
 });
+// [buffer] a press is remembered for BUF steps (~0.12 s) so an attack tapped just before the last one ends still comes out;
+// startMove/startSuper clear it, so one press never fires two moves
+const BUF=7,BUF_ACTS=['light','heavy','special','super','interact'];
+function buffered(f,i){const b=f._buf||(f._buf={});for(const a of BUF_ACTS){if(i[a+'P'])b[a]=BUF;else if(b[a]>0)b[a]--;i[a+'P']=b[a]>0?1:0}return i}
+function clearBuf(f){if(f._buf)for(const a of BUF_ACTS)f._buf[a]=0}
 function readInput(map,alt,touch){
   const h=c=>keys.has(c),p=c=>pressed.has(c);
   const i=blankInp();
@@ -717,7 +722,7 @@ function applyHit(a,o,m,x,y){
 }
 
 // ---------------------------------------------------------------- moves & fighter logic
-function startMove(f,key,m){f.st='attack';f.t=0;f.move=Object.assign({key},m);f.mf=0;f.hitDone=false;f.chain=false;if(m.dash)f.vx=f.face*m.dash;f.rockArm=!!m.rock;if(m.fly)sfx.whoosh()}
+function startMove(f,key,m){clearBuf(f);f.st='attack';f.t=0;f.move=Object.assign({key},m);f.mf=0;f.hitDone=false;f.chain=false;if(m.dash)f.vx=f.face*m.dash;f.rockArm=!!m.rock;if(m.fly)sfx.whoosh()}
 function special(f,two,ex){const m=Object.assign({},(two?SPECIALS2:SPECIALS)[f.id]);
   if(ex){m.ex=1;m.dmg=Math.round((m.dmg||0)*1.35);m.r=Math.max(8,m.r-4);if(m.stun)m.stun+=6;f.meter=Math.max(0,f.meter-33);
     fx({k:'ring',x:f.x,y:f.y-130,col:f.def.c.glow,life:16,r:110});text(f.x,f.y-260*f.def.scale,'EX','#ffd23f');sfx.super()}
@@ -836,7 +841,7 @@ function poseOf(f){
 }
 
 // ---------------------------------------------------------------- supers (cinematics)
-function startSuper(f,o){
+function startSuper(f,o){clearBuf(f);
   f.meter=0;f.st='super';f.move=null;f.vx=0;G.sup={A:f,D:o,ph:'pose',t:0,hit:false,beam:0};f.cpose=POSE.power;
   if(o.st!=='air'&&o.st!=='down'){o.prevSt=o.st}
   sfx.super();G.flash=.6;
@@ -1031,8 +1036,8 @@ function step(){
   const [a,b]=G.F;
   if(G.vs>0){G.vs--;const skip=[K1.light,K1.heavy,'Enter','Space',K2.light].some(k=>pressed.has(k))||touchState._p_light;pressed.clear();for(const k in touchState)if(k.startsWith('_p_'))delete touchState[k];if(skip&&G.vs<150)G.vs=Math.min(G.vs,20);return}
   // inputs
-  a.inp=G.pre>0||G.over?blankInp():(G.auto?aiInput(a,b):readInput(K1,null,true));
-  b.inp=G.pre>0||G.over?blankInp():(G.mode!=='2p'?aiInput(b,a):readInput(K2,K2b,false));
+  a.inp=G.pre>0||G.over?blankInp():(G.auto?aiInput(a,b):buffered(a,readInput(K1,null,true)));
+  b.inp=G.pre>0||G.over?blankInp():(G.mode!=='2p'?aiInput(b,a):buffered(b,readInput(K2,K2b,false)));
   pressed.clear();for(const k in touchState)if(k.startsWith('_p_'))delete touchState[k];
   if(G.quip&&G.quip.t<=G.quip.life)G.quip.t++;
   if(G.pre>0){G.pre--;if(G.round===1&&G.pre===118)G.announce={s:'ROUND 1',t:0,life:56};if(G.pre===60){G.announce={s:'FIGHT!',t:0,life:60};sfx.super()}if(G.pre===0){a.st=b.st='idle'}}
