@@ -17,8 +17,8 @@ const QKEY = 'pc3d-quality';
 const PRESETS = {
   //        pixel ratio cap, MSAA samples, shadow map, bloom, reflector scale, contact shadows
   low:    { pr: 1.0, samples: 0, shadow: 1024, bloom: false, refl: 0.35, fxaa: true, sharp: 0.35, ao: 0, dof: 0 },
-  medium: { pr: 1.5, samples: 2, shadow: 1024, bloom: true, refl: 0.5, fxaa: false, sharp: 0.55, ao: 8, dof: 10 },
-  high:   { pr: 2.0, samples: 4, shadow: 2048, bloom: true, refl: 1.0, fxaa: false, sharp: 0.7, ao: 12, dof: 16 },
+  medium: { pr: 1.5, samples: 2, shadow: 1024, bloom: true, refl: 0.5, fxaa: false, sharp: 0.7, ao: 8, dof: 10 },
+  high:   { pr: 2.0, samples: 4, shadow: 2048, bloom: true, refl: 1.0, fxaa: false, sharp: 0.85, ao: 12, dof: 16 },
 };
 const TIERS = ['low', 'medium', 'high'];
 
@@ -155,7 +155,7 @@ void main() {
   #endif
   #ifdef DOF_SAMPLES
   { // background depth of field: everything behind the fight plane softens with distance; fighters stay sharp
-    float coc = clamp((z - uFocus * 1.2) / (uFocus * 1.8), 0., 1.) * uDof; // gentle: the arenas keep their detail
+    float coc = clamp((z - uFocus * 1.4) / (uFocus * 2.4), 0., 1.) * uDof * 0.55; // [crisp] light touch: backgrounds stay readable // gentle: the arenas keep their detail
     if (coc > .02) {
       vec3 acc = col.rgb; float wsum = 1.;
       for (int i = 0; i < DOF_SAMPLES; i++) {
@@ -319,7 +319,7 @@ export function createPipeline(ctx) {
     stage = s;
     R.toneMappingExposure = s.exposure ?? 1.0;
     const b = Object.assign({ strength: 0.4, radius: 0.45, threshold: 1.15 }, s.bloom || {});
-    bloom.strength = b.strength; bloom.radius = b.radius; bloom.threshold = b.threshold;
+    bloom.strength = b.strength; bloom.radius = b.radius * 0.7; bloom.threshold = b.threshold; // [crisp] tighter glow, less haze
     scene.environment = envFor(s);
     scene.environmentIntensity = s.envIntensity ?? 0.55;
     if (s.fog !== undefined) scene.fog = s.fog;
@@ -447,7 +447,7 @@ export function createPipeline(ctx) {
   }
 
   // ---------------------------------------------------------------- quality
-  function effectivePR() { const P = PRESETS[tier]; const cap = Math.min(dpr, P.pr); return quality === 'auto' ? Math.max(0.75, Math.min(cap, cap * prScale)) : cap; }
+  function effectivePR() { const P = PRESETS[tier]; const cap = Math.min(dpr, P.pr); return quality === 'auto' ? Math.max(Math.min(1, cap), Math.min(cap, cap * prScale)) : cap; } // [crisp] auto never renders below one pixel per screen point
   function applyQuality() {
     const P = PRESETS[tier];
     const samples = canFloatMSAA ? P.samples : 0;
@@ -484,8 +484,9 @@ export function createPipeline(ctx) {
     if (st.ema > 21) { st.slow++; st.fast = 0; } else if (st.ema < 14.5) { st.fast++; st.slow = 0; } else { st.slow = Math.max(0, st.slow - 1); st.fast = Math.max(0, st.fast - 1); }
     if (st.slow > 90) {
       st.slow = 0; st.changes++;
-      if (prScale > 0.76 && effectivePR() > 0.8) prScale = Math.max(0.5, prScale - 0.15);
-      else if (tier !== 'low') { tier = TIERS[TIERS.indexOf(tier) - 1]; prScale = 1; }
+      // [crisp] shed effects (AO, depth of field, MSAA, shadow size) before resolution: a softer picture is the last resort
+      if (tier !== 'low') { tier = TIERS[TIERS.indexOf(tier) - 1]; prScale = 1; }
+      else if (prScale > 0.76 && effectivePR() > 1) prScale = Math.max(0.5, prScale - 0.15);
       st.ema = 16.7; applyQuality(); updateButton();
     } else if (st.fast > 600) {
       st.fast = 0;

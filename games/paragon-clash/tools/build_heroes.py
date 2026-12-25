@@ -427,6 +427,41 @@ def reuse_layer(hero, spec):
     print('   ', spec['slot'], 'reused')
     return {'pos': pos, 'nrm': nrm, 'uv': uv, 'idx': idx, 'si': si, 'sw': sw, 'mat': L['mat'], 'slot': spec['slot'], 'reused': True}
 
+def components(n, faces):
+    par = list(range(n))
+    def find(x):
+        while par[x] != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    for f in faces:
+        r0 = find(f[0][0])
+        for c in f[1:]: par[find(c[0])] = r0
+    return np.array([find(i) for i in range(n)])
+
+def chunk_scale(pos, faces, si, ch):
+    """Bulk up armour: each separate plate is scaled about its own centre by a factor for the bone it rides on
+    (game bones: 0 torso, 12 chest, 1 head, 2/6 upper arm, 3/7 forearm, 4/8 thigh, 5/9 shin, 10/11 foot)."""
+    used = sorted({c[0] for f in faces for c in f}); comp = components(len(pos), faces); out = pos.copy()
+    sc = {int(k): v for k, v in ch.get('scale', {}).items()}
+    for r in set(comp[used].tolist()):
+        vs = np.array([v for v in used if comp[v] == r]); b = int(np.bincount(si[vs, 0]).argmax())
+        f = sc.get(b, ch.get('default', 1.0))
+        c = pos[vs].mean(0); out[vs] = c + (pos[vs] - c) * f
+    return out
+
+def solidify(pos, faces, si, sw, nrm, t):
+    """Give a shell real thickness: an inner copy offset by t along -normal, plus rim faces on every open edge."""
+    n = len(pos); P2 = np.vstack([pos, pos - nrm * t]); si2 = np.vstack([si, si]); sw2 = np.vstack([sw, sw])
+    F = [list(f) for f in faces] + [[(v + n, tv) for (v, tv) in reversed(f)] for f in faces]
+    cnt = {}
+    for f in faces:
+        for k in range(len(f)):
+            a, b = f[k][0], f[(k + 1) % len(f)][0]; key = (min(a, b), max(a, b)); cnt[key] = cnt.get(key, 0) + 1
+    for f in faces:
+        for k in range(len(f)):
+            (a, ta), (b, tb) = f[k], f[(k + 1) % len(f)]
+            if cnt[(min(a, b), max(a, b))] == 1: F.append([(b, tb), (a, ta), (a + n, ta), (b + n, tb)])
+    return P2, F, si2, sw2
+
 def build_layer(hero, spec, P, delete):
     folder = f"{ASSETS}/{spec['asset']}"
     credit(folder)
@@ -461,12 +496,18 @@ def build_layer(hero, spec, P, delete):
             faces = [f for f in allf if find(f[0][0]) in keep_roots]
     if spec['slot'] in ('armor', 'chest') and spec.get('smooth', 10):  # fitted rigid shells: remove dents from the body fit
         pos = taubin(pos, faces, spec.get('smooth', 10)); nrm = vertex_normals(pos, faces)
+    ch = spec.get('chunk')
+    if ch and ch.get('scale'): pos = chunk_scale(pos, faces, si, ch); nrm = vertex_normals(pos, faces)
     lim = spec.get('max_verts', MAX_VERTS); nused = len({c[0] for f in faces for c in f})
     if nused > lim:
         n0 = nused; pos, faces, vt, si, sw = decimate(pos, faces, vt, si, sw, lim * len(pos) / nused)
         nrm = vertex_normals(pos, faces)
         if spec.get('design'): _bake = (pos, nrm, si[:, 0])
         print('   ', spec['slot'], 'decimated', n0, '->', len({c[0] for f in faces for c in f}))
+    if ch and ch.get('thick'):
+        if ch.get('lift'): pos = pos + nrm * ch['lift']
+        pos, faces, si, sw = solidify(pos, faces, si, sw, nrm, ch['thick']); nrm = vertex_normals(pos, faces)
+        print('   ', spec['slot'], 'solidified', ch['thick'])
     # split vertices by (position, uv) so UV seams keep their own texture coordinates; normals stay welded
     key = {}; vp, vu, vn, vi_, vw = [], [], [], [], []; idx = []
     for f in faces:
